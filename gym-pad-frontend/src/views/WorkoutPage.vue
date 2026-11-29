@@ -8,6 +8,7 @@ import ExerciseForm from '@/components/ExerciseForm.vue'
 import { useSetProgress } from '@/composables/useSetProgress'
 import { useRestTimer, DEFAULT_REST_SECONDS } from '@/composables/useRestTimer'
 import { usePreferences } from '@/composables/usePreferences'
+import { recordCompletion } from '@/util/workoutCompletion'
 
 const props = defineProps<{ id: string }>()
 const workoutIdFromUrl = () => props.id
@@ -28,6 +29,15 @@ const totalCount = computed(() => workout.value?.exercises.length ?? 0)
 const doneCount = computed(() => workout.value?.exercises.filter(isDone).length ?? 0)
 const allDone = computed(() => totalCount.value > 0 && doneCount.value === totalCount.value)
 
+const COUNTS_AS_DONE_RATIO = 0.5
+const countsAsDone = computed(() => totalCount.value > 0 && doneCount.value / totalCount.value >= COUNTS_AS_DONE_RATIO)
+
+function recordingCompletion(change: () => void) {
+    const countedBefore = countsAsDone.value
+    change()
+    if (!countedBefore && countsAsDone.value && workout.value) void recordCompletion(workout.value.workout_id)
+}
+
 const restTimer = useRestTimer()
 const { preferences } = usePreferences()
 
@@ -41,19 +51,19 @@ function restAfterProgress(exercise: Exercise) {
 }
 
 function onLogSet(exercise: Exercise) {
-    logSet(exercise)
+    recordingCompletion(() => logSet(exercise))
     restAfterProgress(exercise)
 }
 
 function onSetSetsDone(exercise: Exercise, count: number) {
     const loggedMore = count > setsDone(exercise)
-    setSetsDone(exercise, count)
+    recordingCompletion(() => setSetsDone(exercise, count))
     if (loggedMore) restAfterProgress(exercise)
 }
 
 function onToggleFinished(exercise: Exercise) {
     if (isDone(exercise)) return clear(exercise)
-    finish(exercise)
+    recordingCompletion(() => finish(exercise))
     restAfterProgress(exercise)
 }
 
@@ -105,7 +115,7 @@ async function onSave(exerciseId: number, input: ExerciseInput) {
     try {
         const updated = await updateExercise(exerciseId, input)
         const list = workout.value.exercises
-        list.splice(list.findIndex((e) => e.exercise_id === exerciseId), 1, updated)
+        recordingCompletion(() => list.splice(list.findIndex((e) => e.exercise_id === exerciseId), 1, updated))
         editingId.value = null
     } catch (err) {
         actionError.value = `Couldn't save exercise: ${errorMessage(err)}`
@@ -122,8 +132,11 @@ async function onDelete(exerciseId: number, name: string) {
     actionError.value = ''
     try {
         await deleteExercise(exerciseId)
-        workout.value.exercises = workout.value.exercises.filter((e) => e.exercise_id !== exerciseId)
-        forgetDeletedExercise(exerciseId)
+        const remaining = workout.value.exercises.filter((e) => e.exercise_id !== exerciseId)
+        recordingCompletion(() => {
+            if (workout.value) workout.value.exercises = remaining
+            forgetDeletedExercise(exerciseId)
+        })
     } catch (err) {
         actionError.value = `Couldn't delete exercise: ${errorMessage(err)}`
     } finally {

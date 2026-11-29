@@ -2,7 +2,7 @@ import { supabase } from '@/util/supabase'
 import type { Exercise, ExerciseInput, Workout } from '@/types/workout'
 
 const EXERCISE_COLUMNS = 'exercise_id, name, sets, reps, weight'
-const WORKOUT_COLUMNS = `workout_id, workout_name, exercises(${EXERCISE_COLUMNS})`
+const WORKOUT_COLUMNS = `workout_id, workout_name, last_completed_at, exercises(${EXERCISE_COLUMNS})`
 
 export async function listWorkouts(): Promise<Workout[]> {
     const { data, error } = await supabase
@@ -41,6 +41,16 @@ export async function renameWorkout(workoutId: number, name: string): Promise<vo
         .from('workouts')
         .update({ workout_name: name })
         .eq('workout_id', workoutId)
+    if (error) throw error
+}
+
+export async function recordWorkoutDone(workoutId: number, at: Date): Promise<void> {
+    const iso = at.toISOString()
+    const { error } = await supabase
+        .from('workouts')
+        .update({ last_completed_at: iso })
+        .eq('workout_id', workoutId)
+        .or(`last_completed_at.is.null,last_completed_at.lt."${iso}"`)
     if (error) throw error
 }
 
