@@ -5,6 +5,7 @@ import { listWorkouts, createWorkout, renameWorkout, deleteWorkoutAndItsExercise
 import AppHeader from '@/components/AppHeader.vue'
 import WorkoutCard from '@/components/WorkoutCard.vue'
 import NameForm from '@/components/NameForm.vue'
+import { flushPendingCompletions } from '@/util/workoutCompletion'
 
 const workouts = ref<Workout[]>([])
 const loading = ref(true)
@@ -19,6 +20,7 @@ async function loadWorkouts() {
     loading.value = true
     loadError.value = ''
     try {
+        await flushPendingCompletions()
         workouts.value = await listWorkouts()
     } catch (err) {
         loadError.value = errorMessage(err)
@@ -186,37 +188,22 @@ onMounted(loadWorkouts)
     max-width: 500px;
 }
 
-/*
- * Cards wrap onto new rows and every row is centred under the toolbar,
- * including a last row that isn't full.
- * Cards in the same row stretch to the same height.
- */
 .workout-grid {
     width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
     gap: 1.25rem;
 }
 
-.workout-grid > * {
-    flex: 0 0 13rem; /* fixed card width: 4 per row on a laptop, 3 on a tablet */
-}
-
-/* Phones: two cards per row, filling the width */
-@media (max-width: 480px) {
+@media (max-width: 600px) {
     .workout-grid {
-        gap: 1rem;
-    }
-
-    .workout-grid > * {
-        flex-basis: calc(50% - 0.5rem); /* half the row minus half the gap */
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
     }
 }
 
-/* Loading placeholders roughly the size of a card */
 .skeleton-card {
-    min-height: 20dvh;
+    min-height: 11rem;
 }
 
 </style>
