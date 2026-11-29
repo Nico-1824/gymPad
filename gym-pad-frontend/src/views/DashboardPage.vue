@@ -189,16 +189,25 @@ onMounted(loadWorkouts)
 }
 
 .workout-grid {
+    --gap: 1.25rem;
     width: 100%;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-    gap: 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--gap);
+}
+
+.workout-grid > * {
+    flex: 0 0 14rem;
 }
 
 @media (max-width: 600px) {
     .workout-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.75rem;
+        --gap: 0.75rem;
+    }
+
+    .workout-grid > * {
+        flex-basis: calc(50% - var(--gap) / 2);
     }
 }
 
