@@ -125,7 +125,6 @@ function remove() {
     min-width: 0;
     min-height: 11rem;
     padding: 1rem;
-    border: 2px solid transparent;
     transition: transform 0.15s, box-shadow 0.15s;
 }
 
@@ -134,8 +133,7 @@ function remove() {
 }
 
 .glow {
-    border-color: var(--glow-color);
-    box-shadow: 0 0 18px color-mix(in srgb, var(--glow-color) 55%, transparent);
+    box-shadow: 0 0 24px 4px color-mix(in srgb, var(--glow-color) 60%, transparent);
 }
 
 .fresh {
