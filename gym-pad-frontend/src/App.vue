@@ -6,13 +6,14 @@ import { useRestTimer } from '@/composables/useRestTimer'
 import { usePreferences } from '@/composables/usePreferences'
 import { supabase } from '@/util/supabase'
 import { clearAppStorage } from '@/util/appStorage'
+import { keepPushSubscriptionSaved } from '@/util/push'
 
 const route = useRoute()
 const restTimer = useRestTimer()
 const { preferences, loadFromDatabase, resetToDefaults } = usePreferences()
 
 function forgetPreviousAccount() {
-  restTimer.cancel()
+  void restTimer.cancel()
   clearAppStorage()
   resetToDefaults()
 }
@@ -21,7 +22,11 @@ function followSession() {
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_OUT') forgetPreviousAccount()
     const sessionStarted = event === 'INITIAL_SESSION' || event === 'SIGNED_IN'
-    const runOutsideAuthCallbackToAvoidDeadlock = () => setTimeout(loadFromDatabase, 0)
+    const runOutsideAuthCallbackToAvoidDeadlock = () =>
+      setTimeout(() => {
+        void loadFromDatabase()
+        void keepPushSubscriptionSaved()
+      }, 0)
     if (session && sessionStarted) runOutsideAuthCallbackToAvoidDeadlock()
   })
 }
@@ -30,7 +35,7 @@ followSession()
 watch(
   () => preferences.value.show_rest_timer,
   (show) => {
-    if (!show) restTimer.cancel()
+    if (!show) void restTimer.cancel()
   },
 )
 const onSignedInPage = () => route.meta.requiresAuth === true

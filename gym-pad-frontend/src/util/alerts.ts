@@ -2,11 +2,11 @@ export function canNotify(): boolean {
     return 'Notification' in window && 'serviceWorker' in navigator
 }
 
-export function requestNotificationPermissionFromTap(): void {
+export async function requestNotificationPermissionFromTap(): Promise<void> {
     if (!canNotify()) return
     const browserRemembersEarlierAnswer = Notification.permission !== 'default'
     if (browserRemembersEarlierAnswer) return
-    Notification.requestPermission().catch(() => {})
+    await Notification.requestPermission().catch(() => {})
 }
 
 export function userTurnedNotificationsOff(): boolean {

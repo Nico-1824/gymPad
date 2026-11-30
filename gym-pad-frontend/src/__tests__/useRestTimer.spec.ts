@@ -1,16 +1,24 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-async function loadFreshTimer() {
+async function loadFreshTimer({ pushIsEnabled = false } = {}) {
     vi.resetModules()
     const alerts = await import('@/util/alerts')
     vi.spyOn(alerts, 'beep').mockImplementation(() => {})
     vi.spyOn(alerts, 'vibrate').mockImplementation(() => {})
     vi.spyOn(alerts, 'unlockAudioFromTap').mockImplementation(() => {})
-    vi.spyOn(alerts, 'requestNotificationPermissionFromTap').mockImplementation(() => {})
+    vi.spyOn(alerts, 'requestNotificationPermissionFromTap').mockResolvedValue()
     const notify = vi.spyOn(alerts, 'notifyInBackground').mockResolvedValue()
+    const push = await import('@/util/push')
+    vi.spyOn(push, 'pushEnabled').mockReturnValue(pushIsEnabled)
+    vi.spyOn(push, 'keepPushSubscriptionSaved').mockResolvedValue()
+    const restPush = await import('@/api/restPush')
+    const saveRestEnd = vi.spyOn(restPush, 'saveRestEnd').mockResolvedValue()
+    const deleteRestEnd = vi.spyOn(restPush, 'deleteRestEnd').mockResolvedValue()
     const { useRestTimer } = await import('@/composables/useRestTimer')
-    return { timer: useRestTimer(), notify, beep: alerts.beep }
+    return { timer: useRestTimer(), notify, beep: alerts.beep, saveRestEnd, deleteRestEnd }
 }
+
+const flushPendingPromises = () => vi.advanceTimersByTimeAsync(0)
 
 function setVisibility(state: 'visible' | 'hidden') {
     Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
@@ -107,5 +115,46 @@ describe('useRestTimer', () => {
         const bad = await loadFreshTimer()
         expect(bad.timer.running.value).toBe(false)
         expect(localStorage.getItem('gympad:rest-timer')).toBeNull()
+    })
+
+    describe('server copy for background push', () => {
+        it('saves when the rest ends and the label once a rest starts', async () => {
+            const { timer, saveRestEnd } = await loadFreshTimer({ pushIsEnabled: true })
+            timer.startFromTap(90, 'Bench done')
+            await flushPendingPromises()
+            expect(saveRestEnd).toHaveBeenCalledExactlyOnceWith(new Date(Date.now() + 90_000), 'Bench done')
+        })
+
+        it('moves the saved end time when seconds are added', async () => {
+            const { timer, saveRestEnd } = await loadFreshTimer({ pushIsEnabled: true })
+            timer.startFromTap(30)
+            await flushPendingPromises()
+            timer.addSeconds(15)
+            expect(saveRestEnd).toHaveBeenLastCalledWith(new Date(Date.now() + 45_000), '')
+        })
+
+        it('deletes the saved rest on cancel', async () => {
+            const { timer, deleteRestEnd } = await loadFreshTimer({ pushIsEnabled: true })
+            timer.startFromTap(30)
+            await timer.cancel()
+            expect(deleteRestEnd).toHaveBeenCalledOnce()
+        })
+
+        it('does not save a rest that was cancelled before the save went out', async () => {
+            const { timer, saveRestEnd } = await loadFreshTimer({ pushIsEnabled: true })
+            timer.startFromTap(30)
+            await timer.cancel()
+            await flushPendingPromises()
+            expect(saveRestEnd).not.toHaveBeenCalled()
+        })
+
+        it('stays local when push is not enabled', async () => {
+            const { timer, saveRestEnd, deleteRestEnd } = await loadFreshTimer()
+            timer.startFromTap(30)
+            timer.addSeconds(15)
+            await timer.cancel()
+            expect(saveRestEnd).not.toHaveBeenCalled()
+            expect(deleteRestEnd).not.toHaveBeenCalled()
+        })
     })
 })

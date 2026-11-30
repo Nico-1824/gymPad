@@ -16,3 +16,19 @@ self.addEventListener('notificationclick', (event) => {
     })(),
   )
 })
+
+self.addEventListener('push', (event) => {
+  const fallback = { title: 'Rest over 💪', body: 'Time for your next set.' }
+  let message = fallback
+  try {
+    message = { ...fallback, ...event.data?.json() }
+  } catch {}
+  event.waitUntil(
+    self.registration.showNotification(message.title, {
+      body: message.body,
+      icon: '/icons/icon-192.png',
+      tag: 'rest-timer',
+      renotify: true,
+    }),
+  )
+})
