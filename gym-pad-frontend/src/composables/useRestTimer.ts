@@ -7,6 +7,8 @@ import {
     vibrate,
 } from '@/util/alerts'
 import { APP_STORAGE_PREFIX } from '@/util/appStorage'
+import { keepPushSubscriptionSaved, pushEnabled } from '@/util/push'
+import { deleteRestEnd, saveRestEnd } from '@/api/restPush'
 
 export const DEFAULT_REST_SECONDS = 90
 const MIN_REMAINING_SECONDS = 5
@@ -48,6 +50,16 @@ function saveRest() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
 }
 
+function mirrorRestToServer() {
+    if (!pushEnabled() || endsAtMs.value === null) return
+    saveRestEnd(new Date(endsAtMs.value), label.value).catch(() => {})
+}
+
+async function clearRestOnServer() {
+    if (!pushEnabled()) return
+    await deleteRestEnd().catch(() => {})
+}
+
 function startClocks() {
     stopClocks()
     if (endsAtMs.value === null) return
@@ -85,7 +97,9 @@ function finish() {
 
 function startFromTap(seconds = DEFAULT_REST_SECONDS, text = '') {
     unlockAudioFromTap()
-    requestNotificationPermissionFromTap()
+    void requestNotificationPermissionFromTap()
+        .then(keepPushSubscriptionSaved)
+        .then(mirrorRestToServer)
     window.clearTimeout(hideRestOverMessageTimeout)
 
     endsAtMs.value = Date.now() + seconds * 1000
@@ -97,13 +111,14 @@ function startFromTap(seconds = DEFAULT_REST_SECONDS, text = '') {
     startClocks()
 }
 
-function cancelWithoutAlert() {
+async function cancelWithoutAlert() {
     stopClocks()
     window.clearTimeout(hideRestOverMessageTimeout)
     endsAtMs.value = null
     finished.value = false
     minimizedToPill.value = false
     saveRest()
+    await clearRestOnServer()
 }
 
 function addSeconds(seconds: number) {
@@ -112,6 +127,7 @@ function addSeconds(seconds: number) {
     endsAtMs.value = Math.max(endsAtMs.value + seconds * 1000, earliestAllowedEnd)
     totalSeconds.value = Math.max(totalSeconds.value + seconds, Math.ceil((endsAtMs.value - Date.now()) / 1000))
     saveRest()
+    mirrorRestToServer()
     startClocks()
 }
 

@@ -3,9 +3,11 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/util/supabase'
 import { errorMessage } from '@/api/workouts'
+import { useRestTimer } from '@/composables/useRestTimer'
 
 const route = useRoute()
 const router = useRouter()
+const restTimer = useRestTimer()
 const header = ref<HTMLElement | null>(null)
 const menuOpen = ref(false)
 const signedIn = computed(() => route.meta.requiresAuth === true)
@@ -22,6 +24,7 @@ function closeOnEscape(event: KeyboardEvent) {
 
 async function signOut() {
     closeMenu()
+    await restTimer.cancel()
     const { error } = await supabase.auth.signOut()
     if (error) {
         alert(`Couldn't sign out: ${errorMessage(error)}`)
