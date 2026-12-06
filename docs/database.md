@@ -1,0 +1,65 @@
+# Database
+
+Supabase Postgres, all tables in `public`, RLS enabled everywhere. Clients connect as `authenticated`; `anon` has no table access. Owner columns default to `auth.uid()`, so the client never sends `user_id`.
+
+## Tables
+
+### workouts
+| Column | Type | Notes |
+|---|---|---|
+| workout_id | bigint identity | PK |
+| user_id | uuid | default `auth.uid()`, FK `auth.users` on delete cascade |
+| workout_name | varchar | trimmed length 1–100 |
+| created_at | timestamptz | default `now()`, used for ordering |
+| last_completed_at | timestamptz null | only moved forward by `recordWorkoutDone` |
+
+Policy `own workouts` (ALL): `user_id = auth.uid()`.
+
+### exercises
+| Column | Type | Notes |
+|---|---|---|
+| exercise_id | bigint identity | PK |
+| workout_id | bigint | FK `workouts` on delete cascade |
+| name | varchar | trimmed length 1–100 |
+| sets | smallint | 1–20 |
+| reps | smallint | 1–999 |
+| weight | smallint null | 0–9999 |
+| created_at | timestamptz | default `now()`, used for ordering |
+
+Policy `own exercises` (ALL): the parent workout must belong to `auth.uid()`.
+These limits are mirrored in `src/util/exerciseLimits.ts`. Change both together.
+
+### user_preferences
+| Column | Type | Notes |
+|---|---|---|
+| user_id | uuid | PK, default `auth.uid()`, FK on delete cascade |
+| show_rest_timer | boolean | default `true` |
+| updated_at | timestamptz | default `now()` |
+
+Policies: select, insert, and update own row (no delete). The client upserts on `user_id`. A missing row means defaults (`DEFAULT_PREFERENCES`).
+
+### push_subscriptions
+One row per device. PK `endpoint`, plus `user_id`, `p256dh`, `auth`, `created_at`.
+Clients can select and delete their own rows. Inserts go only through `save_push_subscription` (security definer), which upserts on `endpoint` and reassigns the device to the current user.
+
+### rest_timers
+At most one running rest per user: PK `user_id`, `ends_at`, `label` (≤ 200 chars). Clients have full access to their own row. The edge function deletes rows once their push is sent.
+
+## Functions and jobs
+
+- `save_push_subscription(device_endpoint, device_p256dh, device_auth)`: executable by `authenticated` only.
+- pg_cron `send-rest-over`: runs every second and calls the edge function only when a timer is due.
+- pg_cron `purge-cron-run-log`: daily at 03:00, keeps one day of `cron.job_run_details`.
+- Edge function `supabase/functions/send-rest-over`: uses the service role and is guarded by the `x-cron-secret` header.
+
+## Migration workflow
+
+1. Write `supabase/migrations/YYYYMMDDHHMMSS_short_name.sql`.
+2. New tables: enable RLS, add policies on `(select auth.uid())`, revoke from `anon`, grant only what the client needs, and add a table comment.
+3. Update `src/types/` and the column strings in `src/api/` to match.
+4. Show the SQL to the user and apply it via Supabase MCP `apply_migration` only after they confirm.
+5. Run Supabase advisors (`get_advisors`) for security and performance after applying.
+
+## Known gap
+
+`workouts`, `exercises`, and `user_preferences` were created in the dashboard, so no migration file covers them. Only the push and rest tables are in `supabase/migrations/`. A baseline migration would make the schema reproducible.
