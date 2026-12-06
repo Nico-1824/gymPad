@@ -44,13 +44,13 @@ export async function renameWorkout(workoutId: number, name: string): Promise<vo
     if (error) throw error
 }
 
-export async function recordWorkoutDone(workoutId: number, at: Date): Promise<void> {
-    const iso = at.toISOString()
+export async function recordWorkoutDone(workoutId: number, dateWhichDone: Date): Promise<void> {
+    const isoFormatedDoneDate = dateWhichDone.toISOString()
     const { error } = await supabase
         .from('workouts')
-        .update({ last_completed_at: iso })
+        .update({ last_completed_at: isoFormatedDoneDate })
         .eq('workout_id', workoutId)
-        .or(`last_completed_at.is.null,last_completed_at.lt."${iso}"`)
+        .or(`last_completed_at.is.null,last_completed_at.lt."${isoFormatedDoneDate}"`)
     if (error) throw error
 }
 
