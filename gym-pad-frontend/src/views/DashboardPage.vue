@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import type { Workout } from '@/types/workout'
-import { listWorkouts, createWorkout, renameWorkout, deleteWorkoutAndItsExercises, errorMessage } from '@/api/workouts'
+import type { ExerciseInput, Workout } from '@/types/workout'
+import { listWorkouts, createWorkout, createWorkoutWithExercises, renameWorkout, deleteWorkoutAndItsExercises, errorMessage } from '@/api/workouts'
 import AppHeader from '@/components/AppHeader.vue'
 import WorkoutCard from '@/components/WorkoutCard.vue'
 import NameForm from '@/components/NameForm.vue'
+import ImportWorkoutDialog from '@/components/ImportWorkoutDialog.vue'
 import { flushPendingCompletions } from '@/util/workoutCompletion'
 
 const workouts = ref<Workout[]>([])
@@ -15,6 +16,10 @@ const adding = ref(false)
 const editingId = ref<number | null>(null)
 const saving = ref(false)
 const actionError = ref('')
+
+const importing = ref(false)
+const importSaving = ref(false)
+const importError = ref('')
 
 async function loadWorkouts() {
     loading.value = true
@@ -51,6 +56,25 @@ async function onAdd(name: string) {
         actionError.value = `Couldn't add workout: ${errorMessage(err)}`
     } finally {
         saving.value = false
+    }
+}
+
+function startImporting() {
+    adding.value = false
+    importError.value = ''
+    importing.value = true
+}
+
+async function onImport(workout: { workoutName: string; exercises: ExerciseInput[] }) {
+    importSaving.value = true
+    importError.value = ''
+    try {
+        workouts.value.push(await createWorkoutWithExercises(workout.workoutName, workout.exercises))
+        importing.value = false
+    } catch (err) {
+        importError.value = `Couldn't create workout: ${errorMessage(err)}`
+    } finally {
+        importSaving.value = false
     }
 }
 
@@ -114,9 +138,14 @@ onMounted(loadWorkouts)
             <div class="workout-container" v-else>
                 <div class="toolbar full-row">
                     <h2>Your workouts</h2>
-                    <button v-if="!adding" type="button" class="btn btn-primary" @click="startAdding">
-                        + New workout
-                    </button>
+                    <div v-if="!adding" class="toolbar-actions">
+                        <button type="button" class="btn btn-secondary" @click="startImporting">
+                            Import from notes
+                        </button>
+                        <button type="button" class="btn btn-primary" @click="startAdding">
+                            + New workout
+                        </button>
+                    </div>
                 </div>
 
                 <p v-if="actionError" class="error-banner full-row" role="alert">{{ actionError }}</p>
@@ -134,7 +163,7 @@ onMounted(loadWorkouts)
                 <div v-if="workouts.length === 0 && !adding" class="surface state-card full-row">
                     <div class="state-icon">🏋️</div>
                     <h2>No workouts yet</h2>
-                    <p>Create your first workout to start tracking.</p>
+                    <p>Create your first workout, or import one from your notes.</p>
                 </div>
 
                 <div v-if="workouts.length" class="workout-grid">
@@ -152,6 +181,14 @@ onMounted(loadWorkouts)
                 </div>
             </div>
         </div>
+
+        <ImportWorkoutDialog
+            v-if="importing"
+            :busy="importSaving"
+            :error="importError"
+            @create="onImport"
+            @close="importing = false"
+        />
     </div>
 </template>
 
@@ -162,6 +199,12 @@ onMounted(loadWorkouts)
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+}
+
+.toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
 }
 
 .toolbar h2 {

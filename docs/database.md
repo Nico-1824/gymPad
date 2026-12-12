@@ -48,6 +48,7 @@ At most one running rest per user: PK `user_id`, `ends_at`, `label` (≤ 200 cha
 ## Functions and jobs
 
 - `save_push_subscription(device_endpoint, device_p256dh, device_auth)`: executable by `authenticated` only.
+- `create_workout_with_exercises(new_workout_name, new_exercises jsonb)`: security invoker, so RLS applies. Creates a workout and 1–10 exercises in one transaction for the bulk import and returns the new `workout_id`. Executable by `authenticated` only. Its exercises share one `created_at`, so the client also orders exercises by `exercise_id`.
 - pg_cron `send-rest-over`: runs every second and calls the edge function only when a timer is due.
 - pg_cron `purge-cron-run-log`: daily at 03:00, keeps one day of `cron.job_run_details`.
 - Edge function `supabase/functions/send-rest-over`: uses the service role and is guarded by the `x-cron-secret` header.
