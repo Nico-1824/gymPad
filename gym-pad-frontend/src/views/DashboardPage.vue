@@ -139,11 +139,11 @@ onMounted(loadWorkouts)
                 <div class="toolbar full-row">
                     <h2>Your workouts</h2>
                     <div v-if="!adding" class="toolbar-actions">
-                        <button type="button" class="btn btn-secondary" @click="startImporting">
-                            Import from notes
-                        </button>
-                        <button type="button" class="btn btn-primary" @click="startAdding">
+                        <button type="button" class="btn btn-secondary toolbar-button" @click="startAdding">
                             + New workout
+                        </button>
+                        <button type="button" class="btn btn-secondary toolbar-button" @click="startImporting">
+                            Import from notes
                         </button>
                     </div>
                 </div>
@@ -203,8 +203,11 @@ onMounted(loadWorkouts)
 
 .toolbar-actions {
     display: flex;
-    flex-wrap: wrap;
     gap: 0.5rem;
+}
+
+.toolbar-button {
+    background: var(--card-bg);
 }
 
 .toolbar h2 {
