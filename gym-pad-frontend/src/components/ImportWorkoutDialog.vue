@@ -1,0 +1,323 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref } from 'vue'
+import type { ExerciseInput } from '@/types/workout'
+import { MAX_IMPORTED_EXERCISES, MAX_NAME_LENGTH } from '@/util/exerciseLimits'
+import { parseWorkoutImport } from '@/util/parseWorkoutImport'
+import { validateWorkoutImport, type ImportedExerciseDraft } from '@/util/validateWorkoutImport'
+
+const props = defineProps<{
+    busy?: boolean
+    error?: string
+}>()
+
+const emit = defineEmits<{
+    create: [workout: { workoutName: string; exercises: ExerciseInput[] }]
+    close: []
+}>()
+
+type ReviewRow = ImportedExerciseDraft & { rowKey: number }
+
+const EXAMPLE_TEXT = 'Chest Day\nChest Press 10 3 100\nPull Down 10 3 85'
+const NUMBER_FIELDS = [
+    { field: 'reps', label: 'Reps' },
+    { field: 'sets', label: 'Sets' },
+    { field: 'weight', label: 'Weight' },
+] as const
+
+const step = ref<'paste' | 'review'>('paste')
+const text = ref('')
+const workoutName = ref('')
+const rows = ref<ReviewRow[]>([])
+const reviewWasEdited = ref(false)
+const textarea = ref<HTMLTextAreaElement | null>(null)
+const workoutNameInput = ref<HTMLInputElement | null>(null)
+let nextRowKey = 0
+
+const validation = computed(() =>
+    validateWorkoutImport({ workoutName: workoutName.value, exercises: rows.value }),
+)
+
+async function showReview() {
+    const parsed = parseWorkoutImport(text.value)
+    workoutName.value = parsed.workoutName
+    rows.value = parsed.exercises.map((exercise) => ({ ...exercise, rowKey: nextRowKey++ }))
+    reviewWasEdited.value = false
+    step.value = 'review'
+    await nextTick()
+    workoutNameInput.value?.focus()
+}
+
+async function backToText() {
+    if (reviewWasEdited.value && !confirm('Going back discards the changes you made in the review.')) return
+    step.value = 'paste'
+    await nextTick()
+    textarea.value?.focus()
+}
+
+function removeRow(rowKey: number) {
+    rows.value = rows.value.filter((row) => row.rowKey !== rowKey)
+    reviewWasEdited.value = true
+}
+
+function onCreate() {
+    if (validation.value.validWorkout) emit('create', validation.value.validWorkout)
+}
+
+function closeUnlessSaving() {
+    if (!props.busy) emit('close')
+}
+
+onMounted(() => textarea.value?.focus())
+</script>
+
+<template>
+    <div class="backdrop">
+        <div
+            class="surface dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="import-dialog-title"
+            @keydown.esc="closeUnlessSaving"
+        >
+            <h2 id="import-dialog-title">Import from notes</h2>
+
+            <template v-if="step === 'paste'">
+                <div class="format-note">
+                    <p>
+                        Put the workout name on the first line, then one exercise per line as
+                        <strong>Name reps sets weight</strong>.
+                    </p>
+                    <pre>{{ EXAMPLE_TEXT }}</pre>
+                    <p class="warning">
+                        Text in another format may be imported wrong. Check every exercise in the next step.
+                    </p>
+                </div>
+
+                <textarea
+                    ref="textarea"
+                    v-model="text"
+                    class="text-input paste-area"
+                    aria-label="Workout text"
+                    :placeholder="EXAMPLE_TEXT"
+                    rows="8"
+                ></textarea>
+
+                <div class="actions">
+                    <button type="button" class="btn btn-secondary" @click="emit('close')">Cancel</button>
+                    <button type="button" class="btn btn-primary" :disabled="!text.trim()" @click="showReview">
+                        Preview
+                    </button>
+                </div>
+            </template>
+
+            <form v-else class="review" novalidate @submit.prevent="onCreate" @input="reviewWasEdited = true">
+                <label class="field">
+                    <span>Workout name</span>
+                    <input
+                        ref="workoutNameInput"
+                        v-model="workoutName"
+                        class="text-input"
+                        :maxlength="MAX_NAME_LENGTH"
+                        :aria-invalid="!!validation.workoutNameError"
+                    />
+                    <small v-if="validation.workoutNameError" class="field-error">
+                        {{ validation.workoutNameError }}
+                    </small>
+                </label>
+
+                <p v-if="validation.countError" class="error-banner" role="alert">{{ validation.countError }}</p>
+
+                <ol class="rows">
+                    <li
+                        v-for="(row, index) in rows"
+                        :key="row.rowKey"
+                        class="row"
+                        :class="{ invalid: Object.keys(validation.exerciseErrors[index] ?? {}).length > 0 }"
+                    >
+                        <div class="row-header">
+                            <label class="field name-field">
+                                <span>Exercise {{ index + 1 }}</span>
+                                <input
+                                    v-model="row.name"
+                                    class="text-input"
+                                    :maxlength="MAX_NAME_LENGTH"
+                                    :aria-invalid="!!validation.exerciseErrors[index]?.name"
+                                />
+                                <small v-if="validation.exerciseErrors[index]?.name" class="field-error">
+                                    {{ validation.exerciseErrors[index]?.name }}
+                                </small>
+                            </label>
+                            <button
+                                type="button"
+                                class="btn btn-ghost danger"
+                                :aria-label="`Remove exercise ${index + 1}`"
+                                @click="removeRow(row.rowKey)"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div class="numbers">
+                            <label v-for="{ field, label } in NUMBER_FIELDS" :key="field" class="field">
+                                <span>{{ label }}</span>
+                                <input
+                                    v-model="row[field]"
+                                    class="text-input"
+                                    inputmode="numeric"
+                                    :aria-label="`${label} for exercise ${index + 1}`"
+                                    :aria-invalid="!!validation.exerciseErrors[index]?.[field]"
+                                />
+                                <small v-if="validation.exerciseErrors[index]?.[field]" class="field-error">
+                                    {{ validation.exerciseErrors[index]?.[field] }}
+                                </small>
+                            </label>
+                        </div>
+                    </li>
+                </ol>
+
+                <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
+
+                <div class="actions">
+                    <button type="button" class="btn btn-secondary" :disabled="busy" @click="backToText">Back</button>
+                    <button type="submit" class="btn btn-primary" :disabled="busy || !validation.validWorkout">
+                        Create workout
+                    </button>
+                </div>
+                <p class="limit-note">Up to {{ MAX_IMPORTED_EXERCISES }} exercises per import.</p>
+            </form>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 1rem;
+    overflow-y: auto;
+    background: rgb(0 0 0 / 0.4);
+}
+
+.dialog {
+    width: 100%;
+    max-width: 500px;
+    margin-block: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.dialog h2 {
+    margin: 0;
+    font-size: 1.25rem;
+}
+
+.format-note {
+    font-size: 0.9rem;
+}
+
+.format-note p {
+    margin: 0 0 0.5rem;
+}
+
+.format-note pre {
+    margin: 0 0 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--bg);
+    font-size: 0.85rem;
+    white-space: pre-wrap;
+}
+
+.warning {
+    color: var(--danger);
+}
+
+.paste-area {
+    resize: vertical;
+    font-family: inherit;
+}
+
+.review {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.row {
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.row.invalid {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+}
+
+.row-header {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.25rem;
+}
+
+.name-field {
+    flex: 1;
+}
+
+.numbers {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.text-input[aria-invalid='true'] {
+    border-color: var(--danger);
+}
+
+.field-error {
+    color: var(--danger);
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.limit-note {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--muted);
+    text-align: right;
+}
+
+@media (max-width: 480px) {
+    .actions .btn {
+        flex: 1;
+    }
+}
+</style>

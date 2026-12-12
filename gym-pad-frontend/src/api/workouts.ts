@@ -10,6 +10,7 @@ export async function listWorkouts(): Promise<Workout[]> {
         .select(WORKOUT_COLUMNS)
         .order('created_at', { ascending: true })
         .order('created_at', { referencedTable: 'exercises', ascending: true })
+        .order('exercise_id', { referencedTable: 'exercises', ascending: true })
     if (error) throw error
     return data
 }
@@ -20,6 +21,7 @@ export async function getWorkout(workoutId: number): Promise<Workout | null> {
         .select(WORKOUT_COLUMNS)
         .eq('workout_id', workoutId)
         .order('created_at', { referencedTable: 'exercises', ascending: true })
+        .order('exercise_id', { referencedTable: 'exercises', ascending: true })
         .maybeSingle()
     if (error) throw error
     return data
@@ -34,6 +36,17 @@ export async function createWorkout(name: string): Promise<Workout> {
         .single()
     if (error) throw error
     return data
+}
+
+export async function createWorkoutWithExercises(workoutName: string, exercises: ExerciseInput[]): Promise<Workout> {
+    const { data: createdWorkoutId, error } = await supabase.rpc('create_workout_with_exercises', {
+        new_workout_name: workoutName,
+        new_exercises: exercises,
+    })
+    if (error) throw error
+    const workout = await getWorkout(createdWorkoutId)
+    if (!workout) throw new Error('The workout was created but could not be loaded.')
+    return workout
 }
 
 export async function renameWorkout(workoutId: number, name: string): Promise<void> {
