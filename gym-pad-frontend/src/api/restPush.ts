@@ -24,3 +24,8 @@ export async function savePushSubscription(subscription: PushSubscription): Prom
     })
     if (error) throw error
 }
+
+export async function deletePushSubscription(endpoint: string): Promise<void> {
+    const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint)
+    if (error) throw error
+}

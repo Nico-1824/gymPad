@@ -14,7 +14,7 @@ View / Component ─▶ Composable ─▶ src/api/* ─▶ Supabase (Postgres + 
 
 - `src/router/index.ts` marks routes with `meta.requiresAuth`. A `beforeEach` guard checks `supabase.auth.getSession()`, sends signed-out users to `/login`, and sends signed-in users away from `/login`.
 - Routes: `/login`, `/` (dashboard), `/workouts/:id`, `/settings`.
-- `App.vue` reacts to auth changes. On sign-in it loads preferences. On sign-out it resets preferences and calls `clearAppStorage()`, which removes every `gympad:` localStorage key.
+- `App.vue` reacts to auth changes. On sign-in it loads preferences. On sign-out it cancels any running rest timer, deletes/unsubscribes the device's push subscription, resets preferences, and calls `clearAppStorage()`, which removes every `gympad:` localStorage key.
 
 ## State
 

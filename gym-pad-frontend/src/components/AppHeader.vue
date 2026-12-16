@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/util/supabase'
 import { errorMessage } from '@/api/workouts'
 import { useRestTimer } from '@/composables/useRestTimer'
+import { removePushSubscriptionForThisDevice } from '@/util/push'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,7 +25,7 @@ function closeOnEscape(event: KeyboardEvent) {
 
 async function signOut() {
     closeMenu()
-    await restTimer.cancel()
+    await Promise.all([restTimer.cancel(), removePushSubscriptionForThisDevice()])
     const { error } = await supabase.auth.signOut()
     if (error) {
         alert(`Couldn't sign out: ${errorMessage(error)}`)
