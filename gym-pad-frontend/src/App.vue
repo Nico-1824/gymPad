@@ -6,7 +6,7 @@ import { useRestTimer } from '@/composables/useRestTimer'
 import { usePreferences } from '@/composables/usePreferences'
 import { supabase } from '@/util/supabase'
 import { clearAppStorage } from '@/util/appStorage'
-import { keepPushSubscriptionSaved } from '@/util/push'
+import { keepPushSubscriptionSaved, removePushSubscriptionForThisDevice } from '@/util/push'
 
 const route = useRoute()
 const restTimer = useRestTimer()
@@ -14,6 +14,7 @@ const { preferences, loadFromDatabase, resetToDefaults } = usePreferences()
 
 function forgetPreviousAccount() {
   void restTimer.cancel()
+  void removePushSubscriptionForThisDevice()
   clearAppStorage()
   resetToDefaults()
 }

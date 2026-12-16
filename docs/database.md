@@ -39,8 +39,8 @@ These limits are mirrored in `src/util/exerciseLimits.ts`. Change both together.
 Policies: select, insert, and update own row (no delete). The client upserts on `user_id`. A missing row means defaults (`DEFAULT_PREFERENCES`).
 
 ### push_subscriptions
-One row per device. PK `endpoint`, plus `user_id`, `p256dh`, `auth`, `created_at`.
-Clients can select and delete their own rows. Inserts go only through `save_push_subscription` (security definer), which upserts on `endpoint` and reassigns the device to the current user.
+One row per device (capped at 5 per user). PK `endpoint` (HTTPS, ≤ 2048 chars, restricted to standard Web Push service hosts), plus `user_id`, `p256dh` (16–256 base64/base64url chars), `auth` (8–128 base64/base64url chars), `created_at`.
+Clients can select and delete their own rows (sign-out deletes the current device's row). Inserts go only through `save_push_subscription` (security definer), which upserts on `endpoint`, reassigns the device to the current user, and evicts oldest rows beyond 5 per user.
 
 ### rest_timers
 At most one running rest per user: PK `user_id`, `ends_at`, `label` (≤ 200 chars). Clients have full access to their own row. The edge function deletes rows once their push is sent.

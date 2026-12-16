@@ -1,4 +1,4 @@
-import { savePushSubscription } from '@/api/restPush'
+import { deletePushSubscription, savePushSubscription } from '@/api/restPush'
 
 const VAPID_PUBLIC_KEY: string | undefined = import.meta.env.VITE_VAPID_PUBLIC_KEY
 
@@ -27,6 +27,18 @@ export async function keepPushSubscriptionSaved(): Promise<void> {
                 applicationServerKey: base64UrlToBytes(VAPID_PUBLIC_KEY),
             }))
         await savePushSubscription(subscription)
+    } catch {
+        return
+    }
+}
+
+export async function removePushSubscriptionForThisDevice(): Promise<void> {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
+    try {
+        const registration = await navigator.serviceWorker.getRegistration()
+        const subscription = await registration?.pushManager?.getSubscription()
+        if (!subscription) return
+        await Promise.allSettled([deletePushSubscription(subscription.endpoint), subscription.unsubscribe()])
     } catch {
         return
     }
