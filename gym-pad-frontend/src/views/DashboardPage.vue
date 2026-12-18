@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import type { ExerciseInput, Workout } from '@/types/workout'
 import { listWorkouts, createWorkout, createWorkoutWithExercises, renameWorkout, deleteWorkoutAndItsExercises, errorMessage } from '@/api/workouts'
 import AppHeader from '@/components/AppHeader.vue'
+import DashboardFabMenu from '@/components/DashboardFabMenu.vue'
 import WorkoutCard from '@/components/WorkoutCard.vue'
 import NameForm from '@/components/NameForm.vue'
 import ImportWorkoutDialog from '@/components/ImportWorkoutDialog.vue'
@@ -138,14 +139,6 @@ onMounted(loadWorkouts)
             <div class="workout-container" v-else>
                 <div class="toolbar full-row">
                     <h2>Your workouts</h2>
-                    <div v-if="!adding" class="toolbar-actions">
-                        <button type="button" class="btn btn-secondary toolbar-button" @click="startAdding">
-                            + New workout
-                        </button>
-                        <button type="button" class="btn btn-secondary toolbar-button" @click="startImporting">
-                            Import from notes
-                        </button>
-                    </div>
                 </div>
 
                 <p v-if="actionError" class="error-banner full-row" role="alert">{{ actionError }}</p>
@@ -163,7 +156,7 @@ onMounted(loadWorkouts)
                 <div v-if="workouts.length === 0 && !adding" class="surface state-card full-row">
                     <div class="state-icon">🏋️</div>
                     <h2>No workouts yet</h2>
-                    <p>Create your first workout, or import one from your notes.</p>
+                    <p>Tap + below to create your first workout or bulk import.</p>
                 </div>
 
                 <div v-if="workouts.length" class="workout-grid">
@@ -182,6 +175,12 @@ onMounted(loadWorkouts)
             </div>
         </div>
 
+        <DashboardFabMenu
+            v-if="!loading && !loadError && !adding && !importing"
+            @new-workout="startAdding"
+            @bulk-import="startImporting"
+        />
+
         <ImportWorkoutDialog
             v-if="importing"
             :busy="importSaving"
@@ -195,19 +194,9 @@ onMounted(loadWorkouts)
 <style scoped>
 .toolbar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-}
-
-.toolbar-actions {
-    display: flex;
-    gap: 0.5rem;
-}
-
-.toolbar-button {
-    background: var(--card-bg);
 }
 
 .toolbar h2 {
@@ -215,20 +204,18 @@ onMounted(loadWorkouts)
     font-size: clamp(1.25rem, 5vw, 1.5rem);
 }
 
-/* The dashboard is wider than the other pages so the grid has room */
 .page-column {
     max-width: 1100px;
 }
 
-/* Toolbar, banner, form, empty state and card grid stacked and centred */
 .workout-container {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 1rem;
+    padding-bottom: 5rem;
 }
 
-/* Toolbar, error banner, add form and empty state: 500px wide, like before */
 .full-row {
     width: 100%;
     max-width: 500px;
@@ -260,5 +247,4 @@ onMounted(loadWorkouts)
 .skeleton-card {
     min-height: 11rem;
 }
-
 </style>
