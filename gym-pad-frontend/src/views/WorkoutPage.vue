@@ -8,7 +8,7 @@ import ExerciseForm from '@/components/ExerciseForm.vue'
 import { useSetProgress } from '@/composables/useSetProgress'
 import { useRestTimer, DEFAULT_REST_SECONDS } from '@/composables/useRestTimer'
 import { usePreferences } from '@/composables/usePreferences'
-import { recordCompletion } from '@/util/workoutCompletion'
+import { cancelPendingCompletion, recordCompletion } from '@/util/workoutCompletion'
 
 const props = defineProps<{ id: string }>()
 const workoutIdFromUrl = () => props.id
@@ -32,10 +32,13 @@ const allDone = computed(() => totalCount.value > 0 && doneCount.value === total
 const COUNTS_AS_DONE_RATIO = 0.5
 const countsAsDone = computed(() => totalCount.value > 0 && doneCount.value / totalCount.value >= COUNTS_AS_DONE_RATIO)
 
-function recordingCompletion(change: () => void) {
+function recordingCompletion(change: () => void, resetTimerOnActivity = false) {
     const countedBefore = countsAsDone.value
     change()
-    if (!countedBefore && countsAsDone.value && workout.value) void recordCompletion(workout.value.workout_id)
+    if (!workout.value) return
+    if ((!countedBefore && countsAsDone.value) || (resetTimerOnActivity && countsAsDone.value)) {
+        void recordCompletion(workout.value.workout_id)
+    }
 }
 
 const restTimer = useRestTimer()
@@ -51,20 +54,25 @@ function restAfterProgress(exercise: Exercise) {
 }
 
 function onLogSet(exercise: Exercise) {
-    recordingCompletion(() => logSet(exercise))
+    recordingCompletion(() => logSet(exercise), true)
     restAfterProgress(exercise)
 }
 
 function onSetSetsDone(exercise: Exercise, count: number) {
     const loggedMore = count > setsDone(exercise)
-    recordingCompletion(() => setSetsDone(exercise, count))
+    recordingCompletion(() => setSetsDone(exercise, count), loggedMore)
     if (loggedMore) restAfterProgress(exercise)
 }
 
 function onToggleFinished(exercise: Exercise) {
     if (isDone(exercise)) return clear(exercise)
-    recordingCompletion(() => finish(exercise))
+    recordingCompletion(() => finish(exercise), true)
     restAfterProgress(exercise)
+}
+
+function onReset() {
+    reset()
+    if (workout.value) void cancelPendingCompletion(workout.value.workout_id)
 }
 
 async function loadWorkout() {
@@ -113,9 +121,13 @@ async function onSave(exerciseId: number, input: ExerciseInput) {
     saving.value = true
     actionError.value = ''
     try {
-        const updated = await updateExercise(exerciseId, input)
+        const existing = workout.value.exercises.find((e) => e.exercise_id === exerciseId)
+        const updated = await updateExercise(exerciseId, input, existing?.name)
         const list = workout.value.exercises
-        recordingCompletion(() => list.splice(list.findIndex((e) => e.exercise_id === exerciseId), 1, updated))
+        recordingCompletion(
+            () => list.splice(list.findIndex((e) => e.exercise_id === exerciseId), 1, updated),
+            true,
+        )
         editingId.value = null
     } catch (err) {
         actionError.value = `Couldn't save exercise: ${errorMessage(err)}`
@@ -189,7 +201,7 @@ watch(workoutIdFromUrl, loadWorkout, { immediate: true })
           <div class="progress-text">
             <span v-if="allDone">Workout complete</span>
             <span v-else>{{ (doneCount / totalCount * 100).toFixed(0) }}% done · Tap to log a set · swipe → when done</span>
-            <button v-if="doneCount > 0" type="button" class="btn btn-ghost" @click="reset">
+            <button v-if="doneCount > 0" type="button" class="btn btn-ghost" @click="onReset">
               Reset
             </button>
           </div>

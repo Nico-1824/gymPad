@@ -29,8 +29,15 @@ const SERVER_VERSION = '1.0.0'
 const MAX_REQUEST_BODY_BYTES = 262_144
 const MAX_TOOL_INPUT_ELEMENTS = 2_000
 const RATE_LIMIT_ERROR_PREFIX = 'mcp_rate_limit_exceeded:'
+const CLASSIFY_BATCH_SIZE = 8
+const CLASSIFY_BEST_EFFORT_TIMEOUT_MS = 2_500
 const WORKOUT_LOOKUP_COLUMNS =
     'workout_id, workout_name, last_completed_at, exercises(exercise_id, name, sets, reps, weight)'
+
+export type CreatedExerciseRef = {
+    exercise_id: number
+    name: string
+}
 
 export type BulkImportRpcResult = {
     workouts_created: number
@@ -44,6 +51,7 @@ export type BulkImportRpcResult = {
         exercises_created: number
         exercises_updated: number
     }>
+    created_exercises?: CreatedExerciseRef[]
 }
 
 export type McpWorkoutStore = {
@@ -107,8 +115,38 @@ export function createSupabaseWorkoutStore(supabase: SupabaseClient): McpWorkout
                 if (rateLimitError) throw rateLimitError
                 throw new Error('Could not save imported workouts.')
             }
-            return data as BulkImportRpcResult
+            const result = data as BulkImportRpcResult
+            const createdExercises = result.created_exercises ?? []
+            if (createdExercises.length > 0) {
+                await classifyImportedExercisesBestEffort(supabase, createdExercises)
+            }
+            return result
         },
+    }
+}
+
+async function classifyImportedExercisesBestEffort(
+    supabase: SupabaseClient,
+    exercises: CreatedExerciseRef[],
+): Promise<void> {
+    const sequentialRun = (async () => {
+        for (let index = 0; index < exercises.length; index += CLASSIFY_BATCH_SIZE) {
+            const batch = exercises.slice(index, index + CLASSIFY_BATCH_SIZE)
+            try {
+                await supabase.functions.invoke('classify-exercise', { body: { exercises: batch } })
+            } catch {}
+        }
+    })()
+
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined
+    const timeoutPromise = new Promise<void>((resolve) => {
+        timeoutHandle = setTimeout(resolve, CLASSIFY_BEST_EFFORT_TIMEOUT_MS)
+    })
+
+    try {
+        await Promise.race([sequentialRun, timeoutPromise])
+    } finally {
+        if (timeoutHandle !== undefined) clearTimeout(timeoutHandle)
     }
 }
 
