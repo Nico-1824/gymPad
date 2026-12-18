@@ -66,8 +66,8 @@ onMounted(loadConnectedApps)
     <div class="page">
         <AppHeader />
 
-        <div class="page-column">
-            <h2 class="page-title">Settings</h2>
+        <main class="page-column">
+            <h1 class="page-title">Settings</h1>
 
             <p v-if="saveError" class="error-banner" role="alert">{{ saveError }}</p>
 
@@ -121,14 +121,16 @@ onMounted(loadConnectedApps)
                     </li>
                 </ul>
             </section>
-        </div>
+        </main>
     </div>
 </template>
 
 <style scoped>
 .page-title {
     margin: 0;
-    font-size: clamp(1.25rem, 5vw, 1.5rem);
+    font-size: clamp(1.45rem, 5vw, 1.85rem);
+    font-weight: 640;
+    letter-spacing: -0.02em;
 }
 
 .setting {

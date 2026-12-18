@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import type { ExerciseInput, Workout } from '@/types/workout'
-import { listWorkouts, createWorkout, createWorkoutWithExercises, renameWorkout, deleteWorkoutAndItsExercises, errorMessage } from '@/api/workouts'
+import {
+  listWorkouts,
+  createWorkout,
+  createWorkoutWithExercises,
+  renameWorkout,
+  deleteWorkoutAndItsExercises,
+  errorMessage,
+} from '@/api/workouts'
 import AppHeader from '@/components/AppHeader.vue'
 import DashboardFabMenu from '@/components/DashboardFabMenu.vue'
 import WorkoutCard from '@/components/WorkoutCard.vue'
@@ -23,228 +30,241 @@ const importSaving = ref(false)
 const importError = ref('')
 
 async function loadWorkouts() {
-    loading.value = true
-    loadError.value = ''
-    try {
-        await flushPendingCompletions()
-        workouts.value = await listWorkouts()
-    } catch (err) {
-        loadError.value = errorMessage(err)
-    } finally {
-        loading.value = false
-    }
+  loading.value = true
+  loadError.value = ''
+  try {
+    await flushPendingCompletions()
+    workouts.value = await listWorkouts()
+  } catch (err) {
+    loadError.value = errorMessage(err)
+  } finally {
+    loading.value = false
+  }
 }
 
 function startAdding() {
-    editingId.value = null
-    actionError.value = ''
-    adding.value = true
+  editingId.value = null
+  actionError.value = ''
+  adding.value = true
 }
 
 function startEditing(id: number) {
-    adding.value = false
-    actionError.value = ''
-    editingId.value = id
+  adding.value = false
+  actionError.value = ''
+  editingId.value = id
 }
 
 async function onAdd(name: string) {
-    saving.value = true
-    actionError.value = ''
-    try {
-        workouts.value.push(await createWorkout(name))
-        adding.value = false
-    } catch (err) {
-        actionError.value = `Couldn't add workout: ${errorMessage(err)}`
-    } finally {
-        saving.value = false
-    }
+  saving.value = true
+  actionError.value = ''
+  try {
+    workouts.value.push(await createWorkout(name))
+    adding.value = false
+  } catch (err) {
+    actionError.value = `Couldn't add workout: ${errorMessage(err)}`
+  } finally {
+    saving.value = false
+  }
 }
 
 function startImporting() {
-    adding.value = false
-    importError.value = ''
-    importing.value = true
+  adding.value = false
+  importError.value = ''
+  importing.value = true
 }
 
 async function onImport(workout: { workoutName: string; exercises: ExerciseInput[] }) {
-    importSaving.value = true
-    importError.value = ''
-    try {
-        workouts.value.push(await createWorkoutWithExercises(workout.workoutName, workout.exercises))
-        importing.value = false
-    } catch (err) {
-        importError.value = `Couldn't create workout: ${errorMessage(err)}`
-    } finally {
-        importSaving.value = false
-    }
+  importSaving.value = true
+  importError.value = ''
+  try {
+    workouts.value.push(await createWorkoutWithExercises(workout.workoutName, workout.exercises))
+    importing.value = false
+  } catch (err) {
+    importError.value = `Couldn't create workout: ${errorMessage(err)}`
+  } finally {
+    importSaving.value = false
+  }
 }
 
 async function onRename(workout: Workout, name: string) {
-    saving.value = true
-    actionError.value = ''
-    try {
-        await renameWorkout(workout.workout_id, name)
-        workout.workout_name = name
-        editingId.value = null
-    } catch (err) {
-        actionError.value = `Couldn't rename workout: ${errorMessage(err)}`
-    } finally {
-        saving.value = false
-    }
+  saving.value = true
+  actionError.value = ''
+  try {
+    await renameWorkout(workout.workout_id, name)
+    workout.workout_name = name
+    editingId.value = null
+  } catch (err) {
+    actionError.value = `Couldn't rename workout: ${errorMessage(err)}`
+  } finally {
+    saving.value = false
+  }
 }
 
 async function onDelete(workout: Workout) {
-    const count = workout.exercises.length
-    const extra = count ? ` and its ${count} exercise${count === 1 ? '' : 's'}` : ''
-    if (!confirm(`Delete "${workout.workout_name}"${extra}? This can't be undone.`)) return
+  const count = workout.exercises.length
+  const extra = count ? ` and its ${count} exercise${count === 1 ? '' : 's'}` : ''
+  if (!confirm(`Delete "${workout.workout_name}"${extra}? This can't be undone.`)) return
 
-    saving.value = true
-    actionError.value = ''
-    try {
-        await deleteWorkoutAndItsExercises(workout.workout_id)
-        workouts.value = workouts.value.filter((w) => w.workout_id !== workout.workout_id)
-    } catch (err) {
-        actionError.value = `Couldn't delete workout: ${errorMessage(err)}`
-    } finally {
-        saving.value = false
-    }
+  saving.value = true
+  actionError.value = ''
+  try {
+    await deleteWorkoutAndItsExercises(workout.workout_id)
+    workouts.value = workouts.value.filter((w) => w.workout_id !== workout.workout_id)
+  } catch (err) {
+    actionError.value = `Couldn't delete workout: ${errorMessage(err)}`
+  } finally {
+    saving.value = false
+  }
 }
 
 onMounted(loadWorkouts)
 </script>
 
 <template>
-    <div class="page">
-        <AppHeader />
+  <div class="page">
+    <AppHeader />
 
-        <div class="page-column">
-            <div v-if="loading" class="workout-container">
-                <div class="workout-grid">
-                    <div v-for="n in 4" :key="n" class="surface skeleton-card" aria-hidden="true">
-                        <div class="skeleton-line title"></div>
-                        <div class="skeleton-line"></div>
-                        <div class="skeleton-line short"></div>
-                    </div>
-                </div>
-                <span class="sr-only" role="status">Loading workouts…</span>
-            </div>
+    <main class="page-column dashboard-column">
+      <div v-if="loading" class="workout-container">
+        <div class="workout-grid">
+          <div v-for="n in 4" :key="n" class="surface skeleton-card" aria-hidden="true">
+            <div class="skeleton-line title"></div>
+            <div class="skeleton-line"></div>
+            <div class="skeleton-line short"></div>
+          </div>
+        </div>
+        <span class="sr-only" role="status">Loading workouts…</span>
+      </div>
 
-            <div v-else-if="loadError" class="surface state-card error" role="alert">
-                <div class="state-icon">!</div>
-                <h2>Couldn't load your workouts</h2>
-                <p>{{ loadError }}</p>
-                <button type="button" class="btn btn-primary" @click="loadWorkouts">Try again</button>
-            </div>
+      <div v-else-if="loadError" class="surface state-card error" role="alert">
+        <div class="state-icon" aria-hidden="true">!</div>
+        <h2>Couldn't load your workouts</h2>
+        <p>{{ loadError }}</p>
+        <button type="button" class="btn btn-primary" @click="loadWorkouts">Try again</button>
+      </div>
 
-            <div class="workout-container" v-else>
-                <div class="toolbar full-row">
-                    <h2>Your workouts</h2>
-                </div>
-
-                <p v-if="actionError" class="error-banner full-row" role="alert">{{ actionError }}</p>
-
-                <div v-if="adding" class="surface full-row">
-                    <NameForm
-                        placeholder="Workout name, e.g. Push Day"
-                        submit-label="Add workout"
-                        :busy="saving"
-                        @submit="onAdd"
-                        @cancel="adding = false"
-                    />
-                </div>
-
-                <div v-if="workouts.length === 0 && !adding" class="surface state-card full-row">
-                    <div class="state-icon">🏋️</div>
-                    <h2>No workouts yet</h2>
-                    <p>Tap + below to create your first workout or bulk import.</p>
-                </div>
-
-                <div v-if="workouts.length" class="workout-grid">
-                    <WorkoutCard
-                        v-for="w in workouts"
-                        :key="w.workout_id"
-                        :workout="w"
-                        :editing="editingId === w.workout_id"
-                        :busy="saving"
-                        @edit="startEditing(w.workout_id)"
-                        @cancel="editingId = null"
-                        @rename="onRename(w, $event)"
-                        @delete="onDelete(w)"
-                    />
-                </div>
-            </div>
+      <div v-else class="workout-container">
+        <div class="toolbar">
+          <h1>Your workouts</h1>
+          <span v-if="workouts.length" class="workout-count">{{ workouts.length }} plans</span>
         </div>
 
-        <DashboardFabMenu
-            v-if="!loading && !loadError && !adding && !importing"
-            @new-workout="startAdding"
-            @bulk-import="startImporting"
-        />
+        <p v-if="actionError" class="error-banner" role="alert">{{ actionError }}</p>
 
-        <ImportWorkoutDialog
-            v-if="importing"
-            :busy="importSaving"
-            :error="importError"
-            @create="onImport"
-            @close="importing = false"
-        />
-    </div>
+        <div v-if="adding" class="surface add-card">
+          <NameForm
+            placeholder="Workout name, e.g. Push Day"
+            submit-label="Add workout"
+            :busy="saving"
+            @submit="onAdd"
+            @cancel="adding = false"
+          />
+        </div>
+
+        <div v-if="workouts.length === 0 && !adding" class="surface state-card empty-card">
+          <div class="state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 12h12" stroke-linecap="round" />
+              <rect x="3.5" y="8" width="2.5" height="8" rx="1" />
+              <rect x="18" y="8" width="2.5" height="8" rx="1" />
+            </svg>
+          </div>
+          <h2>No workouts yet</h2>
+          <p>Tap + below to create your first workout or bulk import a plan.</p>
+        </div>
+
+        <div v-if="workouts.length" class="workout-grid">
+          <WorkoutCard
+            v-for="w in workouts"
+            :key="w.workout_id"
+            :workout="w"
+            :editing="editingId === w.workout_id"
+            :busy="saving"
+            @edit="startEditing(w.workout_id)"
+            @cancel="editingId = null"
+            @rename="onRename(w, $event)"
+            @delete="onDelete(w)"
+          />
+        </div>
+      </div>
+    </main>
+
+    <DashboardFabMenu
+      v-if="!loading && !loadError && !adding && !importing"
+      @new-workout="startAdding"
+      @bulk-import="startImporting"
+    />
+
+    <ImportWorkoutDialog
+      v-if="importing"
+      :busy="importSaving"
+      :error="importError"
+      @create="onImport"
+      @close="importing = false"
+    />
+  </div>
 </template>
 
 <style scoped>
-.toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-}
-
-.toolbar h2 {
-    margin: 0;
-    font-size: clamp(1.25rem, 5vw, 1.5rem);
-}
-
-.page-column {
-    max-width: 1100px;
+.dashboard-column {
+  max-width: 960px;
 }
 
 .workout-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    padding-bottom: 5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  padding-bottom: 5.5rem;
 }
 
-.full-row {
-    width: 100%;
-    max-width: 500px;
+.toolbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.toolbar h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 4vw, 1.9rem);
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+
+.workout-count {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.add-card,
+.empty-card {
+  max-width: 560px;
+  width: 100%;
 }
 
 .workout-grid {
-    --gap: 1.25rem;
-    width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--gap);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem;
+  width: 100%;
 }
 
-.workout-grid > * {
-    flex: 0 0 14rem;
+@media (max-width: 540px) {
+  .workout-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
 }
 
-@media (max-width: 600px) {
-    .workout-grid {
-        --gap: 0.75rem;
-    }
-
-    .workout-grid > * {
-        flex-basis: calc(50% - var(--gap) / 2);
-    }
+@media (max-width: 360px) {
+  .workout-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .skeleton-card {
-    min-height: 11rem;
+  min-height: 11.5rem;
 }
 </style>

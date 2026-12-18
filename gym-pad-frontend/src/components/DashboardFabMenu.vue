@@ -127,13 +127,13 @@ onUnmounted(() => {
 .fab-option {
     min-height: 2.75rem;
     padding: 0.55rem 1.1rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: 999px;
     background: var(--card-bg);
     color: var(--text);
     font: inherit;
     font-weight: 600;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+    box-shadow: var(--shadow-raised);
     cursor: pointer;
     opacity: 0;
     transform: translateY(0.75rem) scale(0.92);
@@ -152,7 +152,7 @@ onUnmounted(() => {
 
 .fab-option:hover,
 .fab-option:focus-visible {
-    background: #fff4e8;
+    background: var(--chip-bg);
 }
 
 .fab-option:focus-visible,
@@ -167,17 +167,18 @@ onUnmounted(() => {
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: var(--text);
-    color: white;
+    background: var(--accent);
+    color: var(--card-bg);
     font: inherit;
     display: grid;
     place-items: center;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+    box-shadow: var(--shadow-raised);
     cursor: pointer;
     transition: transform 0.15s ease, background 0.15s ease;
 }
 
 .fab-trigger:hover {
+    background: var(--accent-hover);
     transform: scale(1.04);
 }
 
