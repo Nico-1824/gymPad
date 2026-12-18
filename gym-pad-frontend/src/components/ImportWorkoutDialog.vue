@@ -323,8 +323,9 @@ onUnmounted(() => {
     grid-template-columns: repeat(2, 1fr);
     gap: 0.25rem;
     padding: 0.25rem;
+    border: 1px solid var(--border);
     border-radius: 10px;
-    background: #f4f4f5;
+    background: var(--bg-subtle);
 }
 
 .tab {
@@ -364,7 +365,7 @@ onUnmounted(() => {
     flex: 1;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.85rem;
-    background: #fafafa;
+    background: var(--bg);
 }
 
 .copy-btn {
@@ -375,8 +376,9 @@ onUnmounted(() => {
 .mcp-steps {
     margin: 0;
     padding: 0.85rem 1rem 0.85rem 2rem;
-    border-radius: 8px;
-    background: #fff4e8;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--chip-bg);
     font-size: 0.9rem;
     line-height: 1.5;
     display: flex;
@@ -395,7 +397,8 @@ onUnmounted(() => {
 .format-note pre {
     margin: 0 0 0.5rem;
     padding: 0.5rem 0.75rem;
-    border-radius: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
     background: var(--bg);
     font-size: 0.85rem;
     white-space: pre-wrap;

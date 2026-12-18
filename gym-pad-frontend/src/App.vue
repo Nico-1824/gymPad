@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import RestTimer from '@/components/RestTimer.vue'
 import { useRestTimer } from '@/composables/useRestTimer'
 import { usePreferences } from '@/composables/usePreferences'
+import { useAuthSession } from '@/composables/useAuthSession'
 import { supabase } from '@/util/supabase'
 import { clearAppStorage } from '@/util/appStorage'
 import { keepPushSubscriptionSaved, removePushSubscriptionForThisDevice } from '@/util/push'
@@ -11,6 +12,7 @@ import { keepPushSubscriptionSaved, removePushSubscriptionForThisDevice } from '
 const route = useRoute()
 const restTimer = useRestTimer()
 const { preferences, loadFromDatabase, resetToDefaults } = usePreferences()
+const { signedIn, setSignedIn } = useAuthSession()
 
 function forgetPreviousAccount() {
   void restTimer.cancel()
@@ -21,6 +23,7 @@ function forgetPreviousAccount() {
 
 function followSession() {
   supabase.auth.onAuthStateChange((event, session) => {
+    setSignedIn(Boolean(session))
     if (event === 'SIGNED_OUT') forgetPreviousAccount()
     const sessionStarted = event === 'INITIAL_SESSION' || event === 'SIGNED_IN'
     const runOutsideAuthCallbackToAvoidDeadlock = () =>
@@ -39,12 +42,12 @@ watch(
     if (!show) void restTimer.cancel()
   },
 )
-const onSignedInPage = () => route.meta.requiresAuth === true
+const onSignedInPage = computed(() => signedIn.value && route.name !== 'login')
 </script>
 
 <template>
   <RouterView />
-  <RestTimer v-if="onSignedInPage()" />
+  <RestTimer v-if="onSignedInPage" />
 </template>
 
 <style scoped></style>

@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/util/supabase'
 import { safeInternalRedirect } from '@/util/safeRedirect'
+import { setSignedIn } from '@/composables/useAuthSession'
 import AppHeader from '@/components/AppHeader.vue'
 
 const route = useRoute()
@@ -10,11 +11,13 @@ const router = useRouter()
 const email = ref('')
 const password = ref('')
 const errorMsg = ref('')
+const statusMsg = ref('')
 const loading = ref(false)
 const form = ref<HTMLFormElement | null>(null)
 
 async function login() {
   errorMsg.value = ''
+  statusMsg.value = ''
   loading.value = true
   const { error } = await supabase.auth.signInWithPassword({
     email: email.value,
@@ -25,6 +28,7 @@ async function login() {
     errorMsg.value = error.message
     return
   }
+  setSignedIn(true)
   router.push(safeInternalRedirect(route.query.redirect))
 }
 
@@ -34,175 +38,152 @@ function requiredFieldsFilled(): boolean {
 
 async function signUp() {
   errorMsg.value = ''
+  statusMsg.value = ''
   if (!requiredFieldsFilled()) return
 
+  loading.value = true
   const { error } = await supabase.auth.signUp({
     email: email.value,
     password: password.value,
     options: { emailRedirectTo: window.location.origin },
   })
-  errorMsg.value = error ? error.message : 'Check your email to confirm your account.'
+  loading.value = false
+  if (error) {
+    errorMsg.value = error.message
+    return
+  }
+  statusMsg.value = 'Check your email to confirm your account.'
 }
 </script>
 
 <template>
-    <div class="main">
-        <AppHeader />
-        <div class="card">
-            <h1>Your gym tracking companion!</h1>
-            <p class="subtitle">Login or sign up</p>
+  <div class="page">
+    <AppHeader />
+
+    <main class="auth-shell">
+      <section class="surface auth-card" aria-labelledby="auth-heading">
+        <div class="auth-head">
+          <h1 id="auth-heading">Sign in to GymPad</h1>
+          <p class="subtitle">Pick up your workout plans, weights, and rest timer.</p>
         </div>
-        <form ref="form" @submit.prevent="login">
-        <div class="fields">
-            <input v-model="email" type="email" placeholder="Email" autocomplete="email" required />
+
+        <form ref="form" class="auth-form" @submit.prevent="login">
+          <label class="field">
+            <span>Email</span>
             <input
-                v-model="password"
-                type="password"
-                placeholder="Password"
-                autocomplete="current-password"
-                required
+              v-model="email"
+              class="text-input"
+              type="email"
+              placeholder="you@example.com"
+              autocomplete="email"
+              required
             />
-        </div>
-        <button type="submit" class="btn-primary" :disabled="loading">Log in</button>
-        <button type="button" class="btn-secondary" @click="signUp">Sign up</button>
-        <p v-if="errorMsg" class="message">{{ errorMsg }}</p>
+          </label>
+
+          <label class="field">
+            <span>Password</span>
+            <input
+              v-model="password"
+              class="text-input"
+              type="password"
+              placeholder="Your password"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+
+          <p v-if="errorMsg" class="error-banner" role="alert">{{ errorMsg }}</p>
+          <p v-if="statusMsg" class="status-banner" role="status">{{ statusMsg }}</p>
+
+          <div class="auth-actions">
+            <button type="submit" class="btn btn-primary" :disabled="loading">Log in</button>
+            <button type="button" class="btn btn-secondary" :disabled="loading" @click="signUp">
+              Create account
+            </button>
+          </div>
         </form>
-    </div>
+      </section>
+    </main>
+  </div>
 </template>
 
 <style scoped>
-
-.main {
-  /* Change these variables to re-theme the whole page */
-  --accent: #fea755;
-  --accent-hover: #fea755;
-  --bg: #ffbc74;
-  --card-bg: #ffffff;
-  --text: #18181b;
-  --muted: #71717a;
-  --border: #d4d4d8;
-
-  position: relative;
-  min-height: 100vh;
-  min-height: 100dvh; /* iOS: excludes the Safari toolbar */
+.auth-shell {
+  flex: 1;
   display: flex;
   align-items: center;
-  padding:
-    max(1rem, env(safe-area-inset-top))
-    max(1rem, env(safe-area-inset-right))
-    max(1rem, env(safe-area-inset-bottom))
-    max(1rem, env(safe-area-inset-left));
-  background: var(--bg);
-  color: var(--text);
-  font-family: system-ui, -apple-system, sans-serif;
-  flex-direction: column;
+  justify-content: center;
+  padding: 1rem 0 2.5rem;
 }
 
-.card {
+.auth-card {
   width: 100%;
-  max-width: 380px;
-  padding: 2rem;
-  background: var(--card-bg);
-  border-radius: 12px;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
-  margin-top: auto; /* with form's margin-bottom: auto, centres card + form below the header */
-  margin-bottom: 1.5rem;
+  max-width: 420px;
+  padding: clamp(1.35rem, 4vw, 2rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.auth-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.75rem;
-  text-align: center;
+  font-size: clamp(1.25rem, 4.5vw, 1.75rem);
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: break-word;
 }
 
 .subtitle {
-  margin: 0.25rem 0 1.5rem;
-  color: var(--muted);
-  text-align: center;
-}
-
-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  width: 100%;
-  max-width: 380px;
-  margin-bottom: auto;
-}
-
-/* AppHeader sits at the top-left on phones */
-.main > :deep(.app-header) {
-  align-self: flex-start;
-}
-
-@media (max-width: 480px) {
-  .card {
-    padding: 1.5rem;
-  }
-
-  h1 {
-    font-size: 1.5rem;
-  }
-}
-
-.fields {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-input {
-  padding: 0.75rem 1rem;
-  font-size: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
-}
-
-button {
-  padding: 0.75rem;
-  font-size: 1rem;
-  font-weight: 600;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.btn-primary {
-  background: var(--accent);
-  color: white;
-  border: none;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.btn-primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--border);
-}
-
-.btn-secondary:hover {
-  background: var(--bg);
-}
-
-.message {
   margin: 0;
-  font-size: 0.9rem;
-  text-align: center;
   color: var(--muted);
+  font-size: 0.96rem;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.field span {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auth-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.25rem;
+}
+
+.auth-actions .btn {
+  width: 100%;
+  padding: 0.72rem 1.1rem;
+}
+
+.status-banner {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #b6dfc8;
+  border-radius: var(--radius-sm);
+  background: var(--success-bg);
+  color: var(--success-dark);
+  font-size: 0.92rem;
+  font-weight: 500;
 }
 </style>

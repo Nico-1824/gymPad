@@ -24,13 +24,17 @@ function backgroundAlertHint(): string | null {
 
 <template>
     <div v-if="timer.finished.value" class="rest-panel rest-done" role="status">
-        <span class="done-text">Rest over — time for your next set 💪</span>
+        <span class="done-text">Rest over — ready for your next set.</span>
         <button type="button" class="btn btn-ghost" @click="timer.dismiss">Dismiss</button>
     </div>
 
     <div v-else-if="timer.running.value && timer.minimizedToPill.value" class="rest-pill">
         <button type="button" class="pill-main" aria-label="Show rest timer" @click="timer.expandFromPill">
-            ⏱ <span class="pill-time">{{ time }}</span>
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="10" cy="11" r="6.5" />
+                <path d="M10 8v3l2 1.5M8 2.5h4" stroke-linecap="round" />
+            </svg>
+            <span class="pill-time">{{ time }}</span>
         </button>
         <button type="button" class="pill-cancel" aria-label="Cancel rest timer" @click="timer.cancel">×</button>
     </div>
@@ -82,11 +86,12 @@ function backgroundAlertHint(): string | null {
     bottom: max(1rem, env(safe-area-inset-bottom));
     transform: translateX(-50%);
     z-index: 50;
-    width: min(500px, calc(100% - 2rem));
+    width: min(560px, calc(100% - 2rem));
     padding: 1rem 1.25rem;
-    border-radius: 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
     background: var(--card-bg);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--shadow-raised);
     animation: slide-up 0.25s ease-out;
 }
 
@@ -122,7 +127,7 @@ function backgroundAlertHint(): string | null {
 }
 
 .ring-track {
-    stroke: #fff4e8;
+    stroke: var(--chip-bg);
 }
 
 .ring-fill {
@@ -168,14 +173,14 @@ function backgroundAlertHint(): string | null {
     color: var(--muted);
 }
 
-/* ---------- Finished ---------- */
 .rest-done {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+    border-color: var(--success);
     background: var(--success-bg);
-    box-shadow: inset 0 0 0 2px var(--success), 0 10px 40px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--shadow-raised);
 }
 
 .done-text {
@@ -208,6 +213,9 @@ function backgroundAlertHint(): string | null {
 }
 
 .pill-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     padding: 0 0.5rem 0 1rem;
     font-weight: 600;
 }

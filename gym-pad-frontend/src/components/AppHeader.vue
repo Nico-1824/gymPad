@@ -1,181 +1,257 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import BrandMark from '@/components/BrandMark.vue'
 import { supabase } from '@/util/supabase'
 import { errorMessage } from '@/api/workouts'
 import { useRestTimer } from '@/composables/useRestTimer'
+import { useAuthSession } from '@/composables/useAuthSession'
 import { removePushSubscriptionForThisDevice } from '@/util/push'
 
 const route = useRoute()
 const router = useRouter()
 const restTimer = useRestTimer()
+const { signedIn: sessionSignedIn, setSignedIn } = useAuthSession()
 const header = ref<HTMLElement | null>(null)
 const menuOpen = ref(false)
-const signedIn = computed(() => route.meta.requiresAuth === true)
+const signedIn = computed(
+  () => route.meta.requiresAuth === true || (route.name === 'home' && sessionSignedIn.value),
+)
 
 const closeMenu = () => (menuOpen.value = false)
 
 function closeOnOutsideTap(event: PointerEvent) {
-    if (menuOpen.value && !header.value?.contains(event.target as Node)) closeMenu()
+  if (menuOpen.value && !header.value?.contains(event.target as Node)) closeMenu()
 }
 
 function closeOnEscape(event: KeyboardEvent) {
-    if (event.key === 'Escape') closeMenu()
+  if (event.key === 'Escape') closeMenu()
 }
 
 async function signOut() {
-    closeMenu()
-    await Promise.all([restTimer.cancel(), removePushSubscriptionForThisDevice()])
-    const { error } = await supabase.auth.signOut({ scope: 'local' })
-    if (error) {
-        alert(`Couldn't sign out: ${errorMessage(error)}`)
-        return
-    }
-    await router.replace({ name: 'login' })
+  closeMenu()
+  await Promise.all([restTimer.cancel(), removePushSubscriptionForThisDevice()])
+  const { error } = await supabase.auth.signOut({ scope: 'local' })
+  if (error) {
+    alert(`Couldn't sign out: ${errorMessage(error)}`)
+    return
+  }
+  setSignedIn(false)
+  await router.replace({ name: 'login' })
 }
 
 watch(() => route.fullPath, closeMenu)
 onMounted(() => {
-    document.addEventListener('pointerdown', closeOnOutsideTap)
-    document.addEventListener('keydown', closeOnEscape)
+  document.addEventListener('pointerdown', closeOnOutsideTap)
+  document.addEventListener('keydown', closeOnEscape)
 })
 onUnmounted(() => {
-    document.removeEventListener('pointerdown', closeOnOutsideTap)
-    document.removeEventListener('keydown', closeOnEscape)
+  document.removeEventListener('pointerdown', closeOnOutsideTap)
+  document.removeEventListener('keydown', closeOnEscape)
 })
 </script>
 
 <template>
-    <header ref="header" class="app-header">
-        <h1 v-if="signedIn">
-            <button
-                type="button"
-                class="menu-toggle"
-                :aria-expanded="menuOpen"
-                aria-controls="app-menu"
-                @click="menuOpen = !menuOpen"
-            >
-                GymPad <span class="chevron" :class="{ open: menuOpen }" aria-hidden="true">▾</span>
-            </button>
-        </h1>
-        <RouterLink v-else to="/"><h1>GymPad</h1></RouterLink>
+  <header ref="header" class="app-header">
+    <div class="header-inner">
+      <RouterLink to="/" class="brand-link" aria-label="GymPad home">
+        <BrandMark size="sm" />
+      </RouterLink>
 
-        <nav v-if="menuOpen" id="app-menu" class="menu">
-            <RouterLink to="/" class="menu-item" @click="closeMenu">Home</RouterLink>
+      <template v-if="signedIn">
+        <nav class="desktop-nav" aria-label="Account navigation">
+          <RouterLink to="/" class="nav-item">Workouts</RouterLink>
+          <RouterLink to="/settings" class="nav-item">Settings</RouterLink>
+          <button type="button" class="nav-item nav-signout" @click="signOut">Sign out</button>
+        </nav>
+
+        <div class="mobile-menu-wrap">
+          <button
+            type="button"
+            class="menu-toggle"
+            :aria-expanded="menuOpen"
+            aria-controls="app-menu"
+            @click="menuOpen = !menuOpen"
+          >
+            Menu <span class="chevron" :class="{ open: menuOpen }" aria-hidden="true">▾</span>
+          </button>
+
+          <nav v-if="menuOpen" id="app-menu" class="menu" aria-label="Account navigation">
+            <RouterLink to="/" class="menu-item" @click="closeMenu">Workouts</RouterLink>
             <RouterLink to="/settings" class="menu-item" @click="closeMenu">Settings</RouterLink>
             <button type="button" class="menu-item" @click="signOut">Sign out</button>
-        </nav>
-    </header>
+          </nav>
+        </div>
+      </template>
+
+      <RouterLink v-else to="/" class="back-home">Overview</RouterLink>
+    </div>
+  </header>
 </template>
 
 <style scoped>
-/* Phones/tablets: a normal block at the top, so it never covers the cards */
 .app-header {
-    position: relative;
-    align-self: flex-start;
-    margin-bottom: 1.25rem;
-    border: 0.1rem solid var(--border);
-    border-radius: 0.5rem;
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
-    background: white;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto 1.35rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border);
 }
 
-.app-header > a {
-    display: block;
-    color: inherit;
-    text-decoration: none;
+.header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
 }
 
-.app-header h1 {
-    margin: 0.4rem 0.9rem;
-    font-size: 2rem;
-    line-height: 1.2;
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.brand-link:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+
+.desktop-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.nav-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.4rem;
+  padding: 0.35rem 0.75rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.nav-item:hover,
+.nav-item:focus-visible {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.nav-item.router-link-exact-active {
+  color: var(--accent-ink);
+  background: var(--chip-bg);
+}
+
+.back-home {
+  color: var(--muted);
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s, color 0.15s;
+}
+
+.back-home:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.mobile-menu-wrap {
+  display: none;
+  position: relative;
 }
 
 .menu-toggle {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0;
-    border: none;
-    background: none;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .chevron {
-    font-size: 0.5em;
-    color: var(--muted);
-    transition: transform 0.15s;
+  font-size: 0.75em;
+  color: var(--muted);
+  transition: transform 0.15s;
 }
 
 .chevron.open {
-    transform: rotate(180deg);
+  transform: rotate(180deg);
 }
 
 .menu {
-    position: absolute;
-    top: calc(100% + 0.4rem);
-    left: 0;
-    z-index: 60;
-    display: flex;
-    flex-direction: column;
-    min-width: max(100%, 10rem);
-    padding: 0.3rem;
-    border: 0.1rem solid var(--border);
-    border-radius: 0.5rem;
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.12);
-    background: white;
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 10.5rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-raised);
+  background: var(--card-bg);
 }
 
 .menu-item {
-    display: flex;
-    align-items: center;
-    min-height: 2.75rem;
-    padding: 0 0.85rem;
-    border: none;
-    border-radius: 0.35rem;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-weight: 600;
-    text-align: left;
-    text-decoration: none;
-    cursor: pointer;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
 }
 
 .menu-item:hover,
 .menu-item:focus-visible {
-    background: #f4f4f5;
+  background: var(--bg-subtle);
 }
 
 .menu-item.router-link-exact-active {
-    color: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+@media (max-width: 540px) {
+  .desktop-nav {
+    display: none;
+  }
+
+  .mobile-menu-wrap {
+    display: block;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .chevron {
-        transition: none;
-    }
-}
-
-/* Wide screens: the big floating logo in the corner */
-@media (min-width: 1200px) {
-    .app-header {
-        position: absolute;
-        top: 1%;
-        left: 1%;
-        margin: 0;
-    }
-
-    .app-header h1 {
-        margin: 1rem;
-        font-size: 5rem;
-    }
-
-    .menu {
-        font-size: 1.15rem;
-    }
+  .chevron {
+    transition: none;
+  }
 }
 </style>

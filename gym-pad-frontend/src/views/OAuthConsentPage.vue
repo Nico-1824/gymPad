@@ -176,8 +176,9 @@ onMounted(loadAuthorization)
     gap: 0.75rem;
     margin: 0;
     padding: 0.85rem 1rem;
-    border-radius: 8px;
-    background: #fff4e8;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--chip-bg);
 }
 
 .consent-meta dt {

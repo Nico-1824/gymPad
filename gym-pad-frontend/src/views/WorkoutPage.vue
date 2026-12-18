@@ -151,8 +151,8 @@ watch(workoutIdFromUrl, loadWorkout, { immediate: true })
     <div class="page">
         <AppHeader />
 
-        <div class="page-column">
-            <RouterLink to="/" class="back">← All workouts</RouterLink>
+    <main class="page-column">
+      <RouterLink to="/" class="back">← All workouts</RouterLink>
 
             <template v-if="loading">
                 <div class="skeleton-line title page-title-skeleton" aria-hidden="true"></div>
@@ -178,21 +178,21 @@ watch(workoutIdFromUrl, loadWorkout, { immediate: true })
             </div>
 
             <template v-else>
-                <div class="toolbar">
-                    <h2>{{ workout.workout_name }}</h2>
-                    <button v-if="!adding" type="button" class="btn btn-primary" @click="startAdding">
-                        + Add exercise
-                    </button>
-                </div>
+        <div class="toolbar">
+          <h1>{{ workout.workout_name }}</h1>
+          <button v-if="!adding" type="button" class="btn btn-primary" @click="startAdding">
+            + Add exercise
+          </button>
+        </div>
 
-                <div v-if="totalCount > 0" class="progress" :class="{ complete: allDone }">
-                    <div class="progress-text">
-                        <span v-if="allDone">Workout complete! 🎉</span>
-                        <span v-else>{{ (doneCount / totalCount * 100).toFixed(0) }}% Done · Tap to log a set · swipe → when done</span>
-                        <button v-if="doneCount > 0" type="button" class="btn btn-ghost" @click="reset">
-                            Reset
-                        </button>
-                    </div>
+        <div v-if="totalCount > 0" class="progress" :class="{ complete: allDone }">
+          <div class="progress-text">
+            <span v-if="allDone">Workout complete</span>
+            <span v-else>{{ (doneCount / totalCount * 100).toFixed(0) }}% done · Tap to log a set · swipe → when done</span>
+            <button v-if="doneCount > 0" type="button" class="btn btn-ghost" @click="reset">
+              Reset
+            </button>
+          </div>
                     <div
                         class="progress-track"
                         role="progressbar"
@@ -216,11 +216,11 @@ watch(workoutIdFromUrl, loadWorkout, { immediate: true })
                     />
                 </div>
 
-                <div v-if="workout.exercises.length === 0 && !adding" class="surface state-card">
-                    <div class="state-icon">💪</div>
-                    <h2>No exercises yet</h2>
-                    <p>Add the exercises you do in this workout.</p>
-                </div>
+        <div v-if="workout.exercises.length === 0 && !adding" class="surface state-card">
+          <div class="state-icon" aria-hidden="true">+</div>
+          <h2>No exercises yet</h2>
+          <p>Add the exercises you do in this workout.</p>
+        </div>
 
                 <ExerciseCard
                     v-for="ex in workout.exercises"
@@ -237,83 +237,91 @@ watch(workoutIdFromUrl, loadWorkout, { immediate: true })
                     @save="onSave(ex.exercise_id, $event)"
                     @delete="onDelete(ex.exercise_id, ex.name)"
                 />
-            </template>
-        </div>
-    </div>
+      </template>
+    </main>
+  </div>
 </template>
 
 <style scoped>
 .back {
-    align-self: flex-start;
-    color: var(--text);
-    font-weight: 600;
-    text-decoration: none;
-    opacity: 0.75;
-    background: white;
-    padding: 0.25rem 0.5rem;
-    border-radius: 0.5rem;
+  align-self: flex-start;
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .back:hover {
-    opacity: 1;
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 
 .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
-.toolbar h2 {
-    margin: 0;
-    font-size: clamp(1.25rem, 5vw, 1.5rem);
-    overflow-wrap: anywhere;
+.toolbar h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 5vw, 1.85rem);
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .progress {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    font-size: 0.9rem;
-    font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .progress-text {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2rem;
 }
 
 .progress.complete .progress-text {
-    color: var(--success-dark);
+  color: var(--success-dark);
 }
 
 .progress-track {
-    height: 0.5rem;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.6);
-    overflow: hidden;
+  height: 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  overflow: hidden;
 }
 
 .progress-fill {
-    height: 100%;
-    border-radius: inherit;
-    background: var(--success);
-    transition: width 0.3s ease;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--success);
+  transition: width 0.3s ease;
 }
 
 .page-title-skeleton {
-    width: 50%;
-    height: 1.75rem;
-    background-color: rgba(255, 255, 255, 0.5);
+  width: 50%;
+  height: 1.75rem;
 }
 
 .state-card a.btn {
-    display: inline-block;
-    margin-top: 1.25rem;
-    text-decoration: none;
+  display: inline-flex;
+  margin-top: 1.25rem;
+  text-decoration: none;
 }
 </style>
