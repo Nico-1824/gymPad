@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onUnmounted, ref } from 'vue'
 import type { ExerciseInput } from '@/types/workout'
 import { MAX_IMPORTED_EXERCISES, MAX_NAME_LENGTH } from '@/util/exerciseLimits'
 import { parseWorkoutImport } from '@/util/parseWorkoutImport'
@@ -16,7 +16,10 @@ const emit = defineEmits<{
 }>()
 
 type ReviewRow = ImportedExerciseDraft & { rowKey: number }
+type ImportTab = 'mcp' | 'paste'
 
+const MCP_PATH = '/api/mcp'
+const COPY_FEEDBACK_MS = 2000
 const EXAMPLE_TEXT = 'Chest Day\nChest Press 10 3 100\nPull Down 10 3 85'
 const NUMBER_FIELDS = [
     { field: 'reps', label: 'Reps' },
@@ -24,6 +27,7 @@ const NUMBER_FIELDS = [
     { field: 'weight', label: 'Weight' },
 ] as const
 
+const activeTab = ref<ImportTab>('mcp')
 const step = ref<'paste' | 'review'>('paste')
 const text = ref('')
 const workoutName = ref('')
@@ -31,11 +35,45 @@ const rows = ref<ReviewRow[]>([])
 const reviewWasEdited = ref(false)
 const textarea = ref<HTMLTextAreaElement | null>(null)
 const workoutNameInput = ref<HTMLInputElement | null>(null)
+const mcpUrlInput = ref<HTMLInputElement | null>(null)
+const copied = ref(false)
+const copyError = ref('')
+let copyResetTimeout: number | undefined
 let nextRowKey = 0
+
+const mcpUrl = computed(() => `${window.location.origin}${MCP_PATH}`)
 
 const validation = computed(() =>
     validateWorkoutImport({ workoutName: workoutName.value, exercises: rows.value }),
 )
+
+async function selectTab(tab: ImportTab) {
+    activeTab.value = tab
+    if (tab === 'paste') {
+        await nextTick()
+        textarea.value?.focus()
+    }
+}
+
+async function copyMcpLink() {
+    copyError.value = ''
+    try {
+        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+        await navigator.clipboard.writeText(mcpUrl.value)
+        copied.value = true
+        window.clearTimeout(copyResetTimeout)
+        copyResetTimeout = window.setTimeout(() => {
+            copied.value = false
+        }, COPY_FEEDBACK_MS)
+    } catch {
+        mcpUrlInput.value?.select()
+        copyError.value = 'Could not copy automatically. Select the link above to copy it.'
+    }
+}
+
+function selectMcpUrl() {
+    mcpUrlInput.value?.select()
+}
 
 async function showReview() {
     const parsed = parseWorkoutImport(text.value)
@@ -67,7 +105,9 @@ function closeUnlessSaving() {
     if (!props.busy) emit('close')
 }
 
-onMounted(() => textarea.value?.focus())
+onUnmounted(() => {
+    window.clearTimeout(copyResetTimeout)
+})
 </script>
 
 <template>
@@ -79,9 +119,72 @@ onMounted(() => textarea.value?.focus())
             aria-labelledby="import-dialog-title"
             @keydown.esc="closeUnlessSaving"
         >
-            <h2 id="import-dialog-title">Import from notes</h2>
+            <h2 id="import-dialog-title">Bulk import</h2>
 
-            <template v-if="step === 'paste'">
+            <div v-if="step === 'paste'" class="tabs" role="tablist" aria-label="Import method">
+                <button
+                    type="button"
+                    role="tab"
+                    class="tab"
+                    :class="{ active: activeTab === 'mcp' }"
+                    :aria-selected="activeTab === 'mcp'"
+                    @click="selectTab('mcp')"
+                >
+                    Connect AI
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    class="tab"
+                    :class="{ active: activeTab === 'paste' }"
+                    :aria-selected="activeTab === 'paste'"
+                    @click="selectTab('paste')"
+                >
+                    Paste notes
+                </button>
+            </div>
+
+            <template v-if="step === 'paste' && activeTab === 'mcp'">
+                <p class="mcp-lead">
+                    Connect Claude, ChatGPT, or another AI assistant to parse workout notes and import them into
+                    GymPad.
+                </p>
+
+                <div class="mcp-link-row">
+                    <input
+                        ref="mcpUrlInput"
+                        type="text"
+                        class="text-input mcp-url"
+                        aria-label="MCP server URL"
+                        :value="mcpUrl"
+                        readonly
+                        @focus="selectMcpUrl"
+                    />
+                    <button type="button" class="btn btn-primary copy-btn" @click="copyMcpLink">
+                        {{ copied ? 'Copied!' : 'Copy link' }}
+                    </button>
+                </div>
+
+                <p v-if="copyError" class="error-banner" role="alert">{{ copyError }}</p>
+
+                <ol class="mcp-steps">
+                    <li>Copy the MCP link above.</li>
+                    <li>
+                        In your AI app (such as Claude or ChatGPT Connectors), add it as a custom MCP server and
+                        approve access in GymPad.
+                    </li>
+                    <li>
+                        Paste your workout notes in chat—GymPad previews all changes before saving. You can revoke
+                        access anytime in Settings.
+                    </li>
+                </ol>
+
+                <div class="actions">
+                    <button type="button" class="btn btn-secondary" @click="emit('close')">Close</button>
+                </div>
+            </template>
+
+            <template v-else-if="step === 'paste'">
                 <div class="format-note">
                     <p>
                         Put the workout name on the first line, then one exercise per line as
@@ -215,6 +318,72 @@ onMounted(() => textarea.value?.focus())
     font-size: 1.25rem;
 }
 
+.tabs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 10px;
+    background: #f4f4f5;
+}
+
+.tab {
+    min-height: 2.5rem;
+    padding: 0.45rem 0.75rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.tab.active {
+    background: var(--card-bg);
+    color: var(--text);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.mcp-lead {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+.mcp-link-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+}
+
+.mcp-url {
+    flex: 1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+    background: #fafafa;
+}
+
+.copy-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.mcp-steps {
+    margin: 0;
+    padding: 0.85rem 1rem 0.85rem 2rem;
+    border-radius: 8px;
+    background: #fff4e8;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
 .format-note {
     font-size: 0.9rem;
 }
@@ -316,6 +485,10 @@ onMounted(() => textarea.value?.focus())
 }
 
 @media (max-width: 480px) {
+    .mcp-link-row {
+        flex-direction: column;
+    }
+
     .actions .btn {
         flex: 1;
     }

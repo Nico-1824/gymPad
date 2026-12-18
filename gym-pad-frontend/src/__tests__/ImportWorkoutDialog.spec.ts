@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import ImportWorkoutDialog from '@/components/ImportWorkoutDialog.vue'
 
 async function mountWithPastedText(text: string) {
     const wrapper = mount(ImportWorkoutDialog, { attachTo: document.body })
+    const pasteTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'Paste notes')
+    await pasteTab?.trigger('click')
     await wrapper.get('textarea').setValue(text)
     await wrapper.get('button.btn-primary').trigger('click')
     return wrapper
@@ -17,6 +19,47 @@ describe('ImportWorkoutDialog', () => {
     afterEach(() => {
         vi.restoreAllMocks()
         document.body.innerHTML = ''
+    })
+
+    it('opens on Connect AI by default and copies the MCP link', async () => {
+        const writeText = vi.fn<(text: string) => Promise<void>>(async () => {})
+        Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText },
+            configurable: true,
+        })
+
+        const wrapper = mount(ImportWorkoutDialog, { attachTo: document.body })
+        const expectedUrl = `${window.location.origin}/api/mcp`
+
+        expect(wrapper.get('#import-dialog-title').text()).toBe('Bulk import')
+        expect((wrapper.get('input[aria-label="MCP server URL"]').element as HTMLInputElement).value).toBe(
+            expectedUrl,
+        )
+
+        const copyButton = wrapper.get('button.copy-btn')
+        expect(copyButton.text()).toBe('Copy link')
+
+        await copyButton.trigger('click')
+        await flushPromises()
+
+        expect(writeText).toHaveBeenCalledWith(expectedUrl)
+        expect(copyButton.text()).toBe('Copied!')
+    })
+
+    it('shows a fallback message if clipboard copy fails', async () => {
+        const writeText = vi.fn<(text: string) => Promise<void>>(async () => {
+            throw new Error('denied')
+        })
+        Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText },
+            configurable: true,
+        })
+
+        const wrapper = mount(ImportWorkoutDialog, { attachTo: document.body })
+        await wrapper.get('button.copy-btn').trigger('click')
+        await flushPromises()
+
+        expect(wrapper.text()).toContain('Could not copy automatically')
     })
 
     it('shows each parsed exercise in the review and creates the workout', async () => {
