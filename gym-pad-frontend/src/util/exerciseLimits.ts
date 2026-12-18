@@ -7,3 +7,6 @@ export const MAX_REPS = 999
 export const MIN_WEIGHT = 0
 export const MAX_WEIGHT = 9999
 export const MOST_SETS_SHOWN_AS_DOTS = 5
+export const MIN_WEIGHT = 0
+export const MAX_NAME_LENGTH = 100
+export const MAX_IMPORTED_EXERCISES = 10

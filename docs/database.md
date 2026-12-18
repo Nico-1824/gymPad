@@ -53,6 +53,7 @@ Recent MCP import calls per user for sliding-window rate limiting (`request_id`,
 - `save_push_subscription(device_endpoint, device_p256dh, device_auth)`: executable by `authenticated` only.
 - `consume_mcp_import_rate_limit(is_dry_run)`: security definer, pinned `search_path`, executable by `authenticated` only. Enforces 20 MCP import calls per 10-minute sliding window per user using a per-user advisory lock.
 - `bulk_import_workouts(workouts_payload)`: security invoker, pinned `search_path`, executable by `authenticated` only. Validates batch limits (≤ 25 workouts, ≤ 50 exercises/workout, ≤ 250 total exercises, ≤ 256 KB), consumes the rate limit, and atomically creates or merges workouts/exercises under RLS.
+- `create_workout_with_exercises(new_workout_name, new_exercises jsonb)`: security invoker, so RLS applies. Creates a workout and 1–10 exercises in one transaction for the bulk import and returns the new `workout_id`. Executable by `authenticated` only. Its exercises share one `created_at`, so the client also orders exercises by `exercise_id`.
 - pg_cron `send-rest-over`: runs every second and calls the edge function only when a timer is due.
 - pg_cron `purge-cron-run-log`: daily at 03:00, keeps one day of `cron.job_run_details`.
 - Edge function `supabase/functions/send-rest-over`: uses the service role and is guarded by the `x-cron-secret` header.
