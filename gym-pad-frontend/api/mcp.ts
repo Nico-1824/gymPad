@@ -1,4 +1,4 @@
-import { createMcpHttpHandler } from './_lib/mcpHandler'
+import { createMcpHttpHandler } from './_lib/mcpHandler.js'
 
 const handleMcpRequest = createMcpHttpHandler()
 

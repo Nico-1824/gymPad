@@ -8,7 +8,7 @@ import {
     MIN_REPS,
     MIN_SETS,
     MIN_WEIGHT,
-} from '../../src/util/exerciseLimits'
+} from '../../src/util/exerciseLimits.js'
 
 export const MAX_WORKOUTS_PER_IMPORT = 25
 export const MAX_EXERCISES_PER_WORKOUT = 50

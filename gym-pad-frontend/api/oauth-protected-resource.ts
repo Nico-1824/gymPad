@@ -1,4 +1,4 @@
-import { createProtectedResourceMetadataHandler } from './_lib/mcpHandler'
+import { createProtectedResourceMetadataHandler } from './_lib/mcpAuth.js'
 
 const handleMetadataRequest = createProtectedResourceMetadataHandler()
 

@@ -10,16 +10,19 @@ import {
     planImportDiff,
     type ExistingWorkoutRecord,
     type NormalizedWorkout,
-} from './importWorkouts'
+} from './importWorkouts.js'
 import {
+    CORS_HEADERS,
     authenticateMcpRequest,
-    buildProtectedResourceMetadata,
     buildWwwAuthenticateHeader,
+    createProtectedResourceMetadataHandler,
     readMcpServerConfigFromEnv,
     resolvePublicOrigin,
     type AuthVerificationResult,
     type McpServerConfig,
-} from './mcpAuth'
+} from './mcpAuth.js'
+
+export { createProtectedResourceMetadataHandler }
 
 const SERVER_NAME = 'gympad'
 const SERVER_VERSION = '1.0.0'
@@ -28,13 +31,6 @@ const MAX_TOOL_INPUT_ELEMENTS = 2_000
 const RATE_LIMIT_ERROR_PREFIX = 'mcp_rate_limit_exceeded:'
 const WORKOUT_LOOKUP_COLUMNS =
     'workout_id, workout_name, last_completed_at, exercises(exercise_id, name, sets, reps, weight)'
-
-const CORS_HEADERS: Record<string, string> = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version',
-    'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
-}
 
 export type BulkImportRpcResult = {
     workouts_created: number
@@ -316,34 +312,5 @@ export function createMcpHttpHandler(dependencies: McpHandlerDependencies = {}) 
             await transport.close()
             await server.close()
         }
-    }
-}
-
-export function createProtectedResourceMetadataHandler(
-    getConfig: () => McpServerConfig | null = () => readMcpServerConfigFromEnv(),
-) {
-    return function handleMetadataRequest(request: Request): Response {
-        if (request.method === 'OPTIONS') {
-            return new Response(null, { status: 204, headers: CORS_HEADERS })
-        }
-        if (request.method !== 'GET') {
-            return jsonResponse({ error: 'method_not_allowed' }, 405, { Allow: 'GET, OPTIONS' })
-        }
-
-        const config = getConfig()
-        if (!config) {
-            return jsonResponse({ error: 'server_misconfigured', message: 'Supabase configuration is missing.' }, 500)
-        }
-
-        const publicOrigin = resolvePublicOrigin(request, config.publicOrigin)
-        const metadata = buildProtectedResourceMetadata(publicOrigin, config.supabaseUrl)
-        return new Response(JSON.stringify(metadata), {
-            status: 200,
-            headers: {
-                'Content-Type': 'application/json',
-                'Cache-Control': 'public, max-age=300',
-                ...CORS_HEADERS,
-            },
-        })
     }
 }

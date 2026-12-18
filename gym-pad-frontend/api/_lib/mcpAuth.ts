@@ -4,6 +4,13 @@ export const MCP_ENDPOINT_PATH = '/api/mcp'
 export const PROTECTED_RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource/api/mcp'
 export const SUPPORTED_OAUTH_SCOPES = ['openid', 'email', 'profile'] as const
 
+export const CORS_HEADERS: Record<string, string> = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version',
+    'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
+}
+
 const BEARER_HEADER_PATTERN = /^Bearer\s+([^\s]+)$/i
 
 export type McpServerConfig = {
@@ -126,5 +133,52 @@ export async function authenticateMcpRequest(
         }
     } catch {
         return { ok: false, reason: 'invalid_token' }
+    }
+}
+
+export function createProtectedResourceMetadataHandler(
+    getConfig: () => McpServerConfig | null = () => readMcpServerConfigFromEnv(),
+) {
+    return function handleMetadataRequest(request: Request): Response {
+        if (request.method === 'OPTIONS') {
+            return new Response(null, { status: 204, headers: CORS_HEADERS })
+        }
+        if (request.method !== 'GET') {
+            return new Response(JSON.stringify({ error: 'method_not_allowed' }), {
+                status: 405,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-store',
+                    Allow: 'GET, OPTIONS',
+                    ...CORS_HEADERS,
+                },
+            })
+        }
+
+        const config = getConfig()
+        if (!config) {
+            return new Response(
+                JSON.stringify({ error: 'server_misconfigured', message: 'Supabase configuration is missing.' }),
+                {
+                    status: 500,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Cache-Control': 'no-store',
+                        ...CORS_HEADERS,
+                    },
+                },
+            )
+        }
+
+        const publicOrigin = resolvePublicOrigin(request, config.publicOrigin)
+        const metadata = buildProtectedResourceMetadata(publicOrigin, config.supabaseUrl)
+        return new Response(JSON.stringify(metadata), {
+            status: 200,
+            headers: {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'public, max-age=300',
+                ...CORS_HEADERS,
+            },
+        })
     }
 }
