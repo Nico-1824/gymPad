@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import type { ExerciseInput, Workout } from '@/types/workout'
+import { computed, ref, onMounted } from 'vue'
+import type { ExerciseInput, ExerciseWeightLog, Workout } from '@/types/workout'
 import {
   listWorkouts,
   createWorkout,
@@ -9,16 +9,23 @@ import {
   deleteWorkoutAndItsExercises,
   errorMessage,
 } from '@/api/workouts'
+import { listExerciseWeightLogs } from '@/api/metrics'
 import AppHeader from '@/components/AppHeader.vue'
 import DashboardFabMenu from '@/components/DashboardFabMenu.vue'
+import ProgressSummaryCard from '@/components/ProgressSummaryCard.vue'
 import WorkoutCard from '@/components/WorkoutCard.vue'
 import NameForm from '@/components/NameForm.vue'
 import ImportWorkoutDialog from '@/components/ImportWorkoutDialog.vue'
+import { computeProgressSummary } from '@/util/progressMetrics'
 import { flushPendingCompletions } from '@/util/workoutCompletion'
 
 const workouts = ref<Workout[]>([])
+const weightLogs = ref<ExerciseWeightLog[]>([])
+const logsLoaded = ref(false)
 const loading = ref(true)
 const loadError = ref('')
+
+const progressSummary = computed(() => computeProgressSummary(weightLogs.value))
 
 const adding = ref(false)
 const editingId = ref<number | null>(null)
@@ -34,7 +41,20 @@ async function loadWorkouts() {
   loadError.value = ''
   try {
     await flushPendingCompletions()
-    workouts.value = await listWorkouts()
+    const [loadedWorkouts, loadedLogs] = await Promise.all([
+      listWorkouts(),
+      listExerciseWeightLogs()
+        .then((logs) => {
+          logsLoaded.value = true
+          return logs
+        })
+        .catch(() => {
+          logsLoaded.value = false
+          return [] as ExerciseWeightLog[]
+        }),
+    ])
+    workouts.value = loadedWorkouts
+    weightLogs.value = loadedLogs
   } catch (err) {
     loadError.value = errorMessage(err)
   } finally {
@@ -148,6 +168,8 @@ onMounted(loadWorkouts)
           <h1>Your workouts</h1>
           <span v-if="workouts.length" class="workout-count">{{ workouts.length }} plans</span>
         </div>
+
+        <ProgressSummaryCard v-if="workouts.length && logsLoaded" :summary="progressSummary" />
 
         <p v-if="actionError" class="error-banner" role="alert">{{ actionError }}</p>
 

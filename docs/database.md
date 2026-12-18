@@ -24,6 +24,7 @@ Policy `own workouts` (ALL): `user_id = auth.uid()`.
 | sets | smallint | 1–20 |
 | reps | smallint | 1–999 |
 | weight | smallint null | 0–9999 |
+| muscle_group | varchar(20) null | one of `Chest`, `Back`, `Shoulders`, `Arms`, `Legs`, `Glutes`, `Core` |
 | created_at | timestamptz | default `now()`, used for ordering |
 
 Policy `own exercises` (ALL): the parent workout must belong to `auth.uid()`.
@@ -48,15 +49,29 @@ At most one running rest per user: PK `user_id`, `ends_at`, `label` (≤ 200 cha
 ### mcp_import_requests
 Recent MCP import calls per user for sliding-window rate limiting (`request_id`, `user_id`, `dry_run`, `created_at`), indexed on `(user_id, created_at desc)`. RLS allows `authenticated` to `select` their own rows only; inserts and pruning happen exclusively inside `consume_mcp_import_rate_limit` (security definer) so users cannot reset their own rate limit.
 
+### exercise_weight_logs
+Point-in-time weight snapshots captured 1 hour after workout activity (`log_id`, `user_id`, `workout_id`, `exercise_id` nullable on delete set null, `exercise_name`, `muscle_group`, `weight`, `completed_at`). Indexed on `(user_id, completed_at desc)`, `(user_id, exercise_id, completed_at desc)`, `(workout_id)`, and `(exercise_id)`, with a partial unique index on `(user_id, workout_id, exercise_id, completed_at)` to prevent duplicate offline flushes. RLS grants `authenticated` `select` and `insert` on own rows (insert verifies parent workout ownership).
+
+### pending_workout_snapshots
+At most one pending weight snapshot per workout (`workout_id` PK, `user_id`, `completed_at`, `snapshot_at`), indexed on `(snapshot_at)` and `(user_id)`. RLS grants `authenticated` full access to own rows (verifying parent workout ownership). Claimed and deleted by `flush_due_workout_snapshots()`.
+
+### exercise_muscle_catalog
+Reference table of canonical gym exercises (`id`, `canonical_name`, `muscle_group`, `embedding extensions.vector(384)`), indexed with HNSW (`extensions.vector_cosine_ops`). RLS grants read-only `select` to `authenticated`.
+
 ## Functions and jobs
 
 - `save_push_subscription(device_endpoint, device_p256dh, device_auth)`: executable by `authenticated` only.
 - `consume_mcp_import_rate_limit(is_dry_run)`: security definer, pinned `search_path`, executable by `authenticated` only. Enforces 20 MCP import calls per 10-minute sliding window per user using a per-user advisory lock.
-- `bulk_import_workouts(workouts_payload)`: security invoker, pinned `search_path`, executable by `authenticated` only. Validates batch limits (≤ 25 workouts, ≤ 50 exercises/workout, ≤ 250 total exercises, ≤ 256 KB), consumes the rate limit, and atomically creates or merges workouts/exercises under RLS.
+- `bulk_import_workouts(workouts_payload)`: security invoker, pinned `search_path`, executable by `authenticated` only. Validates batch limits (≤ 25 workouts, ≤ 50 exercises/workout, ≤ 250 total exercises, ≤ 256 KB), consumes the rate limit, atomically creates or merges workouts/exercises under RLS, and returns `created_exercises` for background muscle-group classification.
 - `create_workout_with_exercises(new_workout_name, new_exercises jsonb)`: security invoker, so RLS applies. Creates a workout and 1–10 exercises in one transaction for the bulk import and returns the new `workout_id`. Executable by `authenticated` only. Its exercises share one `created_at`, so the client also orders exercises by `exercise_id`.
+- `schedule_workout_snapshot(target_workout_id, completion_time)`: security invoker, pinned `search_path`, executable by `authenticated` only. Moves `workouts.last_completed_at` forward and upserts a debounced 1-hour entry in `pending_workout_snapshots` (or inserts `exercise_weight_logs` immediately if an offline completion is already >1 hour old).
+- `flush_due_workout_snapshots()`: security definer, pinned `search_path`, revoked from `public`, `anon`, and `authenticated`. Atomically claims due rows from `pending_workout_snapshots` and inserts one `exercise_weight_logs` row per weighted exercise.
+- `match_exercise_muscle_group(query_embedding, min_similarity)`: security invoker, pinned `search_path`, executable by `authenticated` and `service_role`. Runs nearest-neighbor cosine lookup on `exercise_muscle_catalog`.
 - pg_cron `send-rest-over`: runs every second and calls the edge function only when a timer is due.
+- pg_cron `flush-workout-snapshots`: runs every minute and executes `public.flush_due_workout_snapshots()`.
 - pg_cron `purge-cron-run-log`: daily at 03:00, keeps one day of `cron.job_run_details`.
 - Edge function `supabase/functions/send-rest-over`: uses the service role and is guarded by the `x-cron-secret` header.
+- Edge function `supabase/functions/classify-exercise`: generates 384-dim `gte-small` embeddings, queries `match_exercise_muscle_group`, and updates `exercises.muscle_group` under the caller's user JWT and RLS (plus `x-cron-secret`-guarded admin catalog seeding and exercise backfill).
 
 ## Migration workflow
 

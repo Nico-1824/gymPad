@@ -1,4 +1,4 @@
-import { recordWorkoutDone } from '@/api/workouts'
+import { cancelPendingWorkoutSnapshot, recordWorkoutDone } from '@/api/workouts'
 import { APP_STORAGE_PREFIX } from '@/util/appStorage'
 
 const PENDING_PREFIX = `${APP_STORAGE_PREFIX}pending-done:`
@@ -12,6 +12,13 @@ export async function recordCompletion(workoutId: number, at = new Date()): Prom
     } catch {
         localStorage.setItem(pendingKey(workoutId), at.toISOString())
     }
+}
+
+export async function cancelPendingCompletion(workoutId: number): Promise<void> {
+    localStorage.removeItem(pendingKey(workoutId))
+    try {
+        await cancelPendingWorkoutSnapshot(workoutId)
+    } catch {}
 }
 
 export async function flushPendingCompletions(): Promise<void> {
