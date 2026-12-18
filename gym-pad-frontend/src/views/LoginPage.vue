@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/util/supabase'
+import { safeInternalRedirect } from '@/util/safeRedirect'
 import AppHeader from '@/components/AppHeader.vue'
 
+const route = useRoute()
 const router = useRouter()
 const email = ref('')
 const password = ref('')
@@ -23,7 +25,7 @@ async function login() {
     errorMsg.value = error.message
     return
   }
-  router.push('/')
+  router.push(safeInternalRedirect(route.query.redirect))
 }
 
 function requiredFieldsFilled(): boolean {

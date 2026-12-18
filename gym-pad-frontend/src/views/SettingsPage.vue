@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
 import { usePreferences } from '@/composables/usePreferences'
 import { errorMessage } from '@/api/workouts'
+import { listConnectedApps, revokeConnectedApp, type ConnectedAppGrant } from '@/api/oauth'
 
 const { preferences, update } = usePreferences()
 const saving = ref(false)
 const saveError = ref('')
+
+const connectedApps = ref<ConnectedAppGrant[]>([])
+const loadingApps = ref(true)
+const appsError = ref('')
+const revokingClientId = ref<string | null>(null)
 
 async function setShowRestTimer(event: Event) {
     const show = (event.target as HTMLInputElement).checked
@@ -20,6 +26,40 @@ async function setShowRestTimer(event: Event) {
         saving.value = false
     }
 }
+
+async function loadConnectedApps() {
+    loadingApps.value = true
+    appsError.value = ''
+    try {
+        connectedApps.value = await listConnectedApps()
+    } catch (err) {
+        appsError.value = `Couldn't load connected apps: ${errorMessage(err)}`
+    } finally {
+        loadingApps.value = false
+    }
+}
+
+async function revokeApp(clientId: string) {
+    if (revokingClientId.value) return
+    revokingClientId.value = clientId
+    appsError.value = ''
+    try {
+        await revokeConnectedApp(clientId)
+        connectedApps.value = connectedApps.value.filter((grant) => grant.client.id !== clientId)
+    } catch (err) {
+        appsError.value = `Couldn't revoke access: ${errorMessage(err)}`
+    } finally {
+        revokingClientId.value = null
+    }
+}
+
+function formatGrantedDate(isoTimestamp: string): string {
+    const parsed = new Date(isoTimestamp)
+    if (Number.isNaN(parsed.getTime())) return ''
+    return parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+onMounted(loadConnectedApps)
 </script>
 
 <template>
@@ -45,6 +85,42 @@ async function setShowRestTimer(event: Event) {
                     @change="setShowRestTimer"
                 />
             </label>
+
+            <section class="surface connected-apps" aria-labelledby="connected-apps-heading">
+                <div class="section-header">
+                    <h3 id="connected-apps-heading" class="setting-name">Connected apps</h3>
+                    <span class="setting-description">AI assistants authorized to import workouts</span>
+                </div>
+
+                <p v-if="appsError" class="error-banner" role="alert">{{ appsError }}</p>
+
+                <div v-if="loadingApps" class="apps-skeleton" aria-busy="true">
+                    <div class="skeleton-line short"></div>
+                </div>
+
+                <p v-else-if="connectedApps.length === 0 && !appsError" class="empty-apps">
+                    No connected apps.
+                </p>
+
+                <ul v-else-if="connectedApps.length > 0" class="app-list">
+                    <li v-for="grant in connectedApps" :key="grant.client.id" class="app-row">
+                        <div class="app-info">
+                            <span class="app-name">{{ grant.client.name }}</span>
+                            <span v-if="formatGrantedDate(grant.granted_at)" class="setting-description">
+                                Connected {{ formatGrantedDate(grant.granted_at) }}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            class="btn btn-ghost danger"
+                            :disabled="revokingClientId === grant.client.id"
+                            @click="revokeApp(grant.client.id)"
+                        >
+                            {{ revokingClientId === grant.client.id ? 'Revoking…' : 'Revoke' }}
+                        </button>
+                    </li>
+                </ul>
+            </section>
         </div>
     </div>
 </template>
@@ -63,19 +139,58 @@ async function setShowRestTimer(event: Event) {
     cursor: pointer;
 }
 
-.setting-text {
+.setting-text,
+.section-header,
+.app-info {
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
 }
 
 .setting-name {
+    margin: 0;
+    font-size: 1rem;
     font-weight: 600;
 }
 
 .setting-description {
     color: var(--muted);
     font-size: 0.9rem;
+}
+
+.connected-apps {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.empty-apps {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.app-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.app-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border);
+}
+
+.app-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
 .switch {

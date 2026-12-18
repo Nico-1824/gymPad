@@ -26,7 +26,7 @@ function closeOnEscape(event: KeyboardEvent) {
 async function signOut() {
     closeMenu()
     await Promise.all([restTimer.cancel(), removePushSubscriptionForThisDevice()])
-    const { error } = await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) {
         alert(`Couldn't sign out: ${errorMessage(error)}`)
         return
