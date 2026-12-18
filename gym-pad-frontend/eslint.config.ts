@@ -29,7 +29,7 @@ export default defineConfigWithVueTs(
 
   {
     name: 'app/self-explanatory-code',
-    files: ['src/**/*.{vue,ts,mts,tsx}'],
+    files: ['src/**/*.{vue,ts,mts,tsx}', 'api/**/*.ts'],
     plugins: { local: { rules: { 'no-comments': noComments } } },
     rules: { 'local/no-comments': 'warn' },
   },

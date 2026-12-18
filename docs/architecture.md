@@ -2,7 +2,7 @@
 
 ## Overview
 
-A single-page Vue app served by Vercel (all routes rewrite to `index.html`) talks directly to Supabase with the publishable key. There is no custom backend. Row Level Security is the authorization layer. Server-side work only runs in Supabase (edge functions + pg_cron).
+A single-page Vue app served by Vercel talks directly to Supabase with the publishable key. Row Level Security is the authorization layer. Server-side work runs in Supabase (edge functions + pg_cron) and in stateless Vercel Serverless Functions under `gym-pad-frontend/api/` for the remote MCP bulk-import endpoint.
 
 ```
 View / Component ─▶ Composable ─▶ src/api/* ─▶ Supabase (Postgres + RLS)
@@ -12,9 +12,9 @@ View / Component ─▶ Composable ─▶ src/api/* ─▶ Supabase (Postgres + 
 
 ## Auth and routing
 
-- `src/router/index.ts` marks routes with `meta.requiresAuth`. A `beforeEach` guard checks `supabase.auth.getSession()`, sends signed-out users to `/login`, and sends signed-in users away from `/login`.
-- Routes: `/login`, `/` (dashboard), `/workouts/:id`, `/settings`.
-- `App.vue` reacts to auth changes. On sign-in it loads preferences. On sign-out it cancels any running rest timer, deletes/unsubscribes the device's push subscription, resets preferences, and calls `clearAppStorage()`, which removes every `gympad:` localStorage key.
+- `src/router/index.ts` marks routes with `meta.requiresAuth`. A `beforeEach` guard checks `supabase.auth.getSession()`, sends signed-out users to `/login` (preserving safe internal `?redirect=` targets), and sends signed-in users away from `/login`.
+- Routes: `/login`, `/` (dashboard), `/workouts/:id`, `/settings`, `/oauth/consent`.
+- `App.vue` reacts to auth changes. On sign-in it loads preferences. On sign-out (`{ scope: 'local' }` so browser sign-out does not revoke external OAuth clients) it cancels any running rest timer, deletes/unsubscribes the device's push subscription, resets preferences, and calls `clearAppStorage()`, which removes every `gympad:` localStorage key.
 
 ## State
 
@@ -36,8 +36,19 @@ The timer runs locally. A copy on the server makes sure a push still arrives whe
 
 Cancelling a timer deletes the server row (`deleteRestEnd`), so no push is sent.
 
+## Remote MCP bulk import
+
+External AI assistants (ChatGPT, Claude, Gemini, etc.) connect to GymPad over Streamable HTTP at `/api/mcp` (`gym-pad-frontend/api/mcp.ts`).
+
+1. Unauthenticated requests return `401` with `WWW-Authenticate: Bearer resource_metadata="https://<origin>/.well-known/oauth-protected-resource/api/mcp"`.
+2. `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/api/mcp` rewrite to `api/oauth-protected-resource.ts`, advertising Supabase Auth (`https://<project-ref>.supabase.co/auth/v1`) as the OAuth 2.1 authorization server (PKCE + Dynamic Client Registration).
+3. Users approve or deny access at `/oauth/consent` (`OAuthConsentPage.vue`) and can revoke connected clients later in `/settings` (`SettingsPage.vue`).
+4. `/api/mcp` verifies the Bearer token with `supabase.auth.getUser(token)`, creates a user-scoped Supabase client with the publishable key (no service role key), and exposes a single `import_workouts` tool (`dry_run: true` by default).
+5. Dry runs rate-limit via `consume_mcp_import_rate_limit(true)` and return a normalized create/merge preview (`kg → lbs` converted and rounded). Commits (`dry_run: false`) call the `bulk_import_workouts` Postgres RPC so all creates/merges execute atomically under RLS.
+
 ## Deployment
 
-- Frontend: Vercel, configured in `gym-pad-frontend/vercel.json` (SPA rewrite + strict CSP). **Adding a new external origin requires updating `connect-src` in the CSP.**
+- Frontend & MCP API: Vercel, configured in `gym-pad-frontend/vercel.json` (routes `/api/*` and `/.well-known/oauth-protected-resource*` to Vercel Functions, rewrites remaining paths to `index.html`, and enforces a strict CSP). **Adding a new external origin requires updating `connect-src` in the CSP.**
 - Client env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_VAPID_PUBLIC_KEY`.
+- Optional MCP server env: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (fall back to `VITE_*`), `MCP_PUBLIC_ORIGIN`.
 - Edge function secrets: `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`. The cron job reads the matching `rest_over_cron_secret` from Vault.

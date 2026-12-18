@@ -45,9 +45,14 @@ Clients can select and delete their own rows (sign-out deletes the current devic
 ### rest_timers
 At most one running rest per user: PK `user_id`, `ends_at`, `label` (≤ 200 chars). Clients have full access to their own row. The edge function deletes rows once their push is sent.
 
+### mcp_import_requests
+Recent MCP import calls per user for sliding-window rate limiting (`request_id`, `user_id`, `dry_run`, `created_at`), indexed on `(user_id, created_at desc)`. RLS allows `authenticated` to `select` their own rows only; inserts and pruning happen exclusively inside `consume_mcp_import_rate_limit` (security definer) so users cannot reset their own rate limit.
+
 ## Functions and jobs
 
 - `save_push_subscription(device_endpoint, device_p256dh, device_auth)`: executable by `authenticated` only.
+- `consume_mcp_import_rate_limit(is_dry_run)`: security definer, pinned `search_path`, executable by `authenticated` only. Enforces 20 MCP import calls per 10-minute sliding window per user using a per-user advisory lock.
+- `bulk_import_workouts(workouts_payload)`: security invoker, pinned `search_path`, executable by `authenticated` only. Validates batch limits (≤ 25 workouts, ≤ 50 exercises/workout, ≤ 250 total exercises, ≤ 256 KB), consumes the rate limit, and atomically creates or merges workouts/exercises under RLS.
 - pg_cron `send-rest-over`: runs every second and calls the edge function only when a timer is due.
 - pg_cron `purge-cron-run-log`: daily at 03:00, keeps one day of `cron.job_run_details`.
 - Edge function `supabase/functions/send-rest-over`: uses the service role and is guarded by the `x-cron-secret` header.
