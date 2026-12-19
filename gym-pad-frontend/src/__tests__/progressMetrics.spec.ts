@@ -27,7 +27,7 @@ describe('computeProgressSummary', () => {
 
         const singleLogs = [
             makeLog({ exercise_id: 1, exercise_name: 'Bench Press', weight: 135, completed_at: '2026-12-15T10:00:00Z' }),
-            makeLog({ exercise_id: 2, exercise_name: 'Squat', muscle_group: 'Legs', weight: 225, completed_at: '2026-12-16T10:00:00Z' }),
+            makeLog({ exercise_id: 2, exercise_name: 'Squat', muscle_group: 'Quads', weight: 225, completed_at: '2026-12-16T10:00:00Z' }),
         ]
         expect(computeProgressSummary(singleLogs, NOW).status).toBe('insufficient_data')
     })
@@ -36,8 +36,8 @@ describe('computeProgressSummary', () => {
         const logs = [
             makeLog({ exercise_id: 1, exercise_name: 'Bench Press', weight: 155, completed_at: '2026-12-01T10:00:00Z' }),
             makeLog({ exercise_id: 1, exercise_name: 'Bench Press', weight: 155, completed_at: '2026-12-10T10:00:00Z' }),
-            makeLog({ exercise_id: 2, exercise_name: 'Squat', muscle_group: 'Legs', weight: 225, completed_at: '2026-12-01T10:00:00Z' }),
-            makeLog({ exercise_id: 2, exercise_name: 'Squat', muscle_group: 'Legs', weight: 205, completed_at: '2026-12-12T10:00:00Z' }),
+            makeLog({ exercise_id: 2, exercise_name: 'Squat', muscle_group: 'Quads', weight: 225, completed_at: '2026-12-01T10:00:00Z' }),
+            makeLog({ exercise_id: 2, exercise_name: 'Squat', muscle_group: 'Quads', weight: 205, completed_at: '2026-12-12T10:00:00Z' }),
         ]
 
         expect(computeProgressSummary(logs, NOW)).toEqual({
@@ -69,9 +69,9 @@ describe('computeProgressSummary', () => {
 
     it('falls back to the most recent pre-window log when only one log falls inside the 30-day window', () => {
         const logs = [
-            makeLog({ exercise_id: 1, exercise_name: 'Deadlift', muscle_group: 'Back', weight: 275, completed_at: '2026-10-10T10:00:00Z' }),
-            makeLog({ exercise_id: 1, exercise_name: 'Deadlift', muscle_group: 'Back', weight: 295, completed_at: '2026-11-01T10:00:00Z' }),
-            makeLog({ exercise_id: 1, exercise_name: 'Deadlift', muscle_group: 'Back', weight: 315, completed_at: '2026-12-16T10:00:00Z' }),
+            makeLog({ exercise_id: 1, exercise_name: 'Deadlift', muscle_group: 'Lower Back', weight: 275, completed_at: '2026-10-10T10:00:00Z' }),
+            makeLog({ exercise_id: 1, exercise_name: 'Deadlift', muscle_group: 'Lower Back', weight: 295, completed_at: '2026-11-01T10:00:00Z' }),
+            makeLog({ exercise_id: 1, exercise_name: 'Deadlift', muscle_group: 'Lower Back', weight: 315, completed_at: '2026-12-16T10:00:00Z' }),
         ]
 
         const summary = computeProgressSummary(logs, NOW)
@@ -92,8 +92,8 @@ describe('computeProgressSummary', () => {
         const logs = [
             makeLog({ exercise_id: 1, exercise_name: 'Bench Press', muscle_group: 'Chest', weight: 135, completed_at: '2026-12-01T10:00:00Z' }),
             makeLog({ exercise_id: 1, exercise_name: 'Bench Press', muscle_group: 'Chest', weight: 150, completed_at: '2026-12-10T10:00:00Z' }),
-            makeLog({ exercise_id: 2, exercise_name: 'Back Squat', muscle_group: 'Legs', weight: 200, completed_at: '2026-12-02T10:00:00Z' }),
-            makeLog({ exercise_id: 2, exercise_name: 'Back Squat', muscle_group: 'Legs', weight: 215, completed_at: '2026-12-17T10:00:00Z' }),
+            makeLog({ exercise_id: 2, exercise_name: 'Back Squat', muscle_group: 'Quads', weight: 200, completed_at: '2026-12-02T10:00:00Z' }),
+            makeLog({ exercise_id: 2, exercise_name: 'Back Squat', muscle_group: 'Quads', weight: 215, completed_at: '2026-12-17T10:00:00Z' }),
         ]
 
         const summary = computeProgressSummary(logs, NOW)
@@ -108,21 +108,21 @@ describe('computeProgressSummary', () => {
             makeLog({ exercise_id: 2, exercise_name: 'Incline Press', muscle_group: 'Chest', weight: 95, completed_at: '2026-12-01T10:00:00Z' }),
             makeLog({ exercise_id: 2, exercise_name: 'Incline Press', muscle_group: 'Chest', weight: 100, completed_at: '2026-12-14T10:00:00Z' }),
 
-            makeLog({ exercise_id: 3, exercise_name: 'Squat', muscle_group: 'Legs', weight: 200, completed_at: '2026-12-01T10:00:00Z' }),
-            makeLog({ exercise_id: 3, exercise_name: 'Squat', muscle_group: 'Legs', weight: 225, completed_at: '2026-12-14T10:00:00Z' }),
+            makeLog({ exercise_id: 3, exercise_name: 'Squat', muscle_group: 'Quads', weight: 200, completed_at: '2026-12-01T10:00:00Z' }),
+            makeLog({ exercise_id: 3, exercise_name: 'Squat', muscle_group: 'Quads', weight: 225, completed_at: '2026-12-14T10:00:00Z' }),
 
-            makeLog({ exercise_id: 4, exercise_name: 'Barbell Row', muscle_group: 'Back', weight: 135, completed_at: '2026-12-01T10:00:00Z' }),
-            makeLog({ exercise_id: 4, exercise_name: 'Barbell Row', muscle_group: 'Back', weight: 150, completed_at: '2026-12-14T10:00:00Z' }),
+            makeLog({ exercise_id: 4, exercise_name: 'Barbell Row', muscle_group: 'Upper Back', weight: 135, completed_at: '2026-12-01T10:00:00Z' }),
+            makeLog({ exercise_id: 4, exercise_name: 'Barbell Row', muscle_group: 'Upper Back', weight: 150, completed_at: '2026-12-14T10:00:00Z' }),
 
-            makeLog({ exercise_id: 5, exercise_name: 'Bicep Curl', muscle_group: 'Arms', weight: 30, completed_at: '2026-12-01T10:00:00Z' }),
-            makeLog({ exercise_id: 5, exercise_name: 'Bicep Curl', muscle_group: 'Arms', weight: 35, completed_at: '2026-12-14T10:00:00Z' }),
+            makeLog({ exercise_id: 5, exercise_name: 'Bicep Curl', muscle_group: 'Biceps', weight: 30, completed_at: '2026-12-01T10:00:00Z' }),
+            makeLog({ exercise_id: 5, exercise_name: 'Bicep Curl', muscle_group: 'Biceps', weight: 35, completed_at: '2026-12-14T10:00:00Z' }),
         ]
 
         const summary = computeProgressSummary(logs, NOW)
         expect(summary.improvingMuscleGroups).toEqual([
             { muscleGroup: 'Chest', improvingExerciseCount: 2, totalDeltaLbs: 10 },
-            { muscleGroup: 'Legs', improvingExerciseCount: 1, totalDeltaLbs: 25 },
-            { muscleGroup: 'Back', improvingExerciseCount: 1, totalDeltaLbs: 15 },
+            { muscleGroup: 'Quads', improvingExerciseCount: 1, totalDeltaLbs: 25 },
+            { muscleGroup: 'Upper Back', improvingExerciseCount: 1, totalDeltaLbs: 15 },
         ])
     })
 

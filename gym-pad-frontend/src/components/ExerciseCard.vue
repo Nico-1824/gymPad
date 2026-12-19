@@ -1,16 +1,32 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { Exercise, ExerciseInput } from '@/types/workout'
+import type { Exercise, ExerciseInput, ExerciseSuggestion, MuscleGroup } from '@/types/workout'
 import ExerciseForm from '@/components/ExerciseForm.vue'
+import ExerciseSwapPanel from '@/components/ExerciseSwapPanel.vue'
 import { MOST_SETS_SHOWN_AS_DOTS } from '@/util/exerciseLimits'
 
-const props = defineProps<{
-  exercise: Exercise
-  editing: boolean
-  setsDone: number
-  busy?: boolean
-  readOnlyActions?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    exercise: Exercise
+    editing: boolean
+    setsDone: number
+    busy?: boolean
+    readOnlyActions?: boolean
+    allowSwap?: boolean
+    allowSwapAddToPlan?: boolean
+    allowSwapMuscleChange?: boolean
+    swappedName?: string | null
+    swapping?: boolean
+    swapMuscleGroup?: MuscleGroup | null
+    swapSuggestions?: ExerciseSuggestion[]
+    swapLoading?: boolean
+    swapError?: string
+  }>(),
+  {
+    allowSwapAddToPlan: true,
+    allowSwapMuscleChange: true,
+  },
+)
 
 const emit = defineEmits<{
   logSet: []
@@ -20,6 +36,11 @@ const emit = defineEmits<{
   cancel: []
   save: [input: ExerciseInput]
   delete: []
+  toggleSwap: []
+  useSwapToday: [canonicalName: string]
+  revertSwap: []
+  addSwapToPlan: [canonicalName: string]
+  selectSwapMuscle: [muscleGroup: MuscleGroup]
 }>()
 
 const TAP_SLOP_PX = 10
@@ -32,6 +53,12 @@ const dragging = ref(false)
 const done = computed(() => props.setsDone >= props.exercise.sets)
 const showDots = computed(() => props.exercise.sets <= MOST_SETS_SHOWN_AS_DOTS)
 const showDashIfEmpty = (value: number | null) => value ?? '—'
+const isSwapped = computed(() => Boolean(props.swappedName))
+const displayName = computed(() => props.swappedName ?? props.exercise.name)
+const displayedWeight = computed(() => (isSwapped.value ? null : props.exercise.weight))
+const interactionsPaused = computed(() => props.editing || Boolean(props.swapping))
+const showSwapButton = computed(() => !props.readOnlyActions || Boolean(props.allowSwap))
+const showAnyAction = computed(() => !props.readOnlyActions || showSwapButton.value)
 
 type Gesture = { pointerId: number; startX: number; startY: number; axis: 'undecided' | 'horizontal' | 'vertical' }
 let gesture: Gesture | null = null
@@ -39,7 +66,7 @@ let swallowNextClick = false
 
 function onPointerDown(event: PointerEvent) {
   swallowNextClick = false
-  if (props.editing || event.button !== 0) return
+  if (interactionsPaused.value || event.button !== 0) return
   gesture = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, axis: 'undecided' }
 }
 
@@ -86,7 +113,7 @@ function swallowClickAfterDrag(event: MouseEvent) {
 }
 
 function onCardTap() {
-  if (!props.editing && !done.value) emit('logSet')
+  if (!interactionsPaused.value && !done.value) emit('logSet')
 }
 
 function onDotTap(setNumber: number) {
@@ -120,7 +147,7 @@ function onDotTap(setNumber: number) {
         type="button"
         class="swipe-strip"
         :style="{ width: `calc(var(--strip-width) + ${swipeOffsetPx}px)` }"
-        :aria-label="done ? `Undo ${exercise.name}` : `Mark ${exercise.name} done`"
+        :aria-label="done ? `Undo ${displayName}` : `Mark ${displayName} done`"
         @click.stop="emit('toggleFinished')"
       >
         <span class="strip-word" aria-hidden="true">{{ done ? 'UNDO' : 'DONE' }}</span>
@@ -129,12 +156,30 @@ function onDotTap(setNumber: number) {
 
       <div class="card-body" :style="{ transform: `translateX(${swipeOffsetPx}px)` }">
         <div class="top">
-          <h3>{{ exercise.name }}</h3>
-          <div v-if="!readOnlyActions" class="card-actions">
-            <button type="button" class="btn btn-ghost" :disabled="busy" @click.stop="emit('edit')">
+          <h3>{{ displayName }}</h3>
+          <div v-if="showAnyAction" class="card-actions">
+            <button
+              v-if="showSwapButton"
+              type="button"
+              class="btn btn-ghost"
+              :class="{ active: swapping }"
+              :aria-expanded="Boolean(swapping)"
+              :disabled="busy"
+              @click.stop="emit('toggleSwap')"
+            >
+              {{ swapping ? 'Close' : 'Swap' }}
+            </button>
+            <button
+              v-if="!readOnlyActions"
+              type="button"
+              class="btn btn-ghost"
+              :disabled="busy"
+              @click.stop="emit('edit')"
+            >
               Edit
             </button>
             <button
+              v-if="!readOnlyActions"
               type="button"
               class="btn btn-ghost danger"
               :disabled="busy"
@@ -144,10 +189,21 @@ function onDotTap(setNumber: number) {
             </button>
           </div>
         </div>
+        <div v-if="isSwapped" class="swap-banner" @click.stop @pointerdown.stop>
+          <span class="swap-origin">Swapped from {{ exercise.name }}</span>
+          <button
+            type="button"
+            class="swap-revert"
+            :disabled="busy"
+            @click.stop="emit('revertSwap')"
+          >
+            Revert
+          </button>
+        </div>
         <dl class="stats">
           <div>
             <dt>Weight</dt>
-            <dd>{{ showDashIfEmpty(exercise.weight) }}<small v-if="exercise.weight !== null"> lbs</small></dd>
+            <dd>{{ showDashIfEmpty(displayedWeight) }}<small v-if="displayedWeight !== null"> lbs</small></dd>
           </div>
           <div>
             <dt>Reps</dt>
@@ -176,7 +232,7 @@ function onDotTap(setNumber: number) {
             v-if="!showDots && setsDone > 0"
             type="button"
             class="btn btn-ghost undo-set"
-            :aria-label="`Undo one set of ${exercise.name}`"
+            :aria-label="`Undo one set of ${displayName}`"
             @click.stop="emit('setSetsDone', setsDone - 1)"
           >
             −1
@@ -187,9 +243,22 @@ function onDotTap(setNumber: number) {
             class="sr-only log-set-for-keyboard"
             @click.stop="emit('logSet')"
           >
-            Log a set of {{ exercise.name }}
+            Log a set of {{ displayName }}
           </button>
         </div>
+        <ExerciseSwapPanel
+          v-if="swapping"
+          :muscle-group="swapMuscleGroup ?? null"
+          :suggestions="swapSuggestions ?? []"
+          :loading="Boolean(swapLoading)"
+          :error="swapError ?? ''"
+          :busy="busy"
+          :allow-add-to-plan="allowSwapAddToPlan"
+          :allow-muscle-change="allowSwapMuscleChange"
+          @use-today="emit('useSwapToday', $event)"
+          @add-to-plan="emit('addSwapToPlan', $event)"
+          @select-muscle="emit('selectSwapMuscle', $event)"
+        />
       </div>
     </template>
   </article>
@@ -302,12 +371,13 @@ function onDotTap(setNumber: number) {
 
 .top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.35rem 0.75rem;
 }
 
 h3 {
-  flex: 1;
+  flex: 1 1 8.5rem;
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
@@ -320,6 +390,47 @@ h3 {
   display: flex;
   flex-shrink: 0;
   gap: 0.2rem;
+}
+
+.card-actions .btn-ghost.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.swap-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin-top: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.swap-origin {
+  overflow-wrap: anywhere;
+}
+
+.swap-revert {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 640;
+  cursor: pointer;
+}
+
+.swap-revert:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.swap-revert:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 
 .stats {

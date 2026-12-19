@@ -17,7 +17,7 @@ describe('ProgressSummaryCard', () => {
             },
             improvingMuscleGroups: [
                 { muscleGroup: 'Chest', improvingExerciseCount: 2, totalDeltaLbs: 25 },
-                { muscleGroup: 'Legs', improvingExerciseCount: 1, totalDeltaLbs: 20 },
+                { muscleGroup: 'Quads', improvingExerciseCount: 1, totalDeltaLbs: 20 },
             ],
         }
 
@@ -25,7 +25,7 @@ describe('ProgressSummaryCard', () => {
 
         expect(wrapper.text()).toContain('Bench Press')
         expect(wrapper.text()).toContain('+15 lbs')
-        expect(wrapper.findAll('.group-pill').map((pill) => pill.text())).toEqual(['Chest', 'Legs'])
+        expect(wrapper.findAll('.group-pill').map((pill) => pill.text())).toEqual(['Chest', 'Quads'])
     })
 
     it('renders a single-column card when an improving exercise has no muscle group', () => {

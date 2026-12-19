@@ -1,14 +1,27 @@
 export const MUSCLE_GROUPS = [
     'Chest',
-    'Back',
-    'Shoulders',
-    'Arms',
-    'Legs',
+    'Lats',
+    'Upper Back',
+    'Lower Back',
+    'Delts',
+    'Rear Delts',
+    'Biceps',
+    'Triceps',
+    'Forearms',
+    'Quads',
+    'Hamstrings',
     'Glutes',
+    'Calves',
     'Core',
 ] as const
 
 export type MuscleGroup = (typeof MUSCLE_GROUPS)[number]
+
+export type ExerciseSuggestion = {
+    id: number
+    canonical_name: string
+    muscle_group: MuscleGroup
+}
 
 export type Exercise = {
     exercise_id: number

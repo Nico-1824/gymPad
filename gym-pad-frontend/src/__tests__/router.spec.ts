@@ -72,4 +72,17 @@ describe('app router guards and home entry', () => {
     await router.push('/login?redirect=https%3A%2F%2Fevil.example')
     expect(router.currentRoute.value.fullPath).toBe('/')
   })
+
+  it('redirects unknown paths to / so signed-out visitors see LandingPage', async () => {
+    const router = createAppRouter(createMemoryHistory(), async () => false)
+    await router.push('/unknown-page')
+    await router.isReady()
+
+    expect(router.currentRoute.value.name).toBe('home')
+    expect(router.currentRoute.value.fullPath).toBe('/')
+
+    const wrapper = mount(HomePage, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.find('[data-test="landing-view"]').exists()).toBe(true)
+  })
 })

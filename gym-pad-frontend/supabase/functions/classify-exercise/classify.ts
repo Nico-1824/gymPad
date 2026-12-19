@@ -1,10 +1,17 @@
 export const MUSCLE_GROUPS = [
     'Chest',
-    'Back',
-    'Shoulders',
-    'Arms',
-    'Legs',
+    'Lats',
+    'Upper Back',
+    'Lower Back',
+    'Delts',
+    'Rear Delts',
+    'Biceps',
+    'Triceps',
+    'Forearms',
+    'Quads',
+    'Hamstrings',
     'Glutes',
+    'Calves',
     'Core',
 ] as const
 

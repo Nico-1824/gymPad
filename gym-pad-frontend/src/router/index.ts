@@ -33,6 +33,7 @@ export const appRoutes = [
     component: OAuthConsentPage,
     meta: { requiresAuth: true },
   },
+  { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
 export function resolveRouteAccess(
