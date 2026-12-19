@@ -16,6 +16,9 @@ import ProgressSummaryCard from '@/components/ProgressSummaryCard.vue'
 import WorkoutCard from '@/components/WorkoutCard.vue'
 import NameForm from '@/components/NameForm.vue'
 import ImportWorkoutDialog from '@/components/ImportWorkoutDialog.vue'
+import IosInstallBanner from '@/components/IosInstallBanner.vue'
+import { useIosInstallTutorial } from '@/composables/useIosInstallTutorial'
+import { needsHomeScreenInstall } from '@/util/iosInstall'
 import { computeProgressSummary } from '@/util/progressMetrics'
 import { flushPendingCompletions } from '@/util/workoutCompletion'
 
@@ -26,6 +29,10 @@ const loading = ref(true)
 const loadError = ref('')
 
 const progressSummary = computed(() => computeProgressSummary(weightLogs.value))
+const iosInstallTutorial = useIosInstallTutorial()
+const showInstallBanner = computed(
+  () => needsHomeScreenInstall() && !iosInstallTutorial.bannerDismissed.value,
+)
 
 const adding = ref(false)
 const editingId = ref<number | null>(null)
@@ -168,6 +175,12 @@ onMounted(loadWorkouts)
           <h1>Your workouts</h1>
           <span v-if="workouts.length" class="workout-count">{{ workouts.length }} plans</span>
         </div>
+
+        <IosInstallBanner
+          v-if="showInstallBanner"
+          @open="iosInstallTutorial.openTutorial"
+          @dismiss="iosInstallTutorial.dismissBanner"
+        />
 
         <ProgressSummaryCard v-if="workouts.length && logsLoaded" :summary="progressSummary" />
 

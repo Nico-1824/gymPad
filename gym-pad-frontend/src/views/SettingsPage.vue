@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
 import { usePreferences } from '@/composables/usePreferences'
+import { useIosInstallTutorial } from '@/composables/useIosInstallTutorial'
+import { needsHomeScreenInstall } from '@/util/iosInstall'
 import { errorMessage } from '@/api/workouts'
 import { listConnectedApps, revokeConnectedApp, type ConnectedAppGrant } from '@/api/oauth'
 
 const { preferences, update } = usePreferences()
+const iosInstallTutorial = useIosInstallTutorial()
+const showInstallGuide = computed(() => needsHomeScreenInstall())
 const saving = ref(false)
 const saveError = ref('')
 
@@ -86,6 +90,16 @@ onMounted(loadConnectedApps)
                 />
             </label>
 
+            <div v-if="showInstallGuide" class="surface setting install-setting">
+                <span class="setting-text">
+                    <span class="setting-name">Add to Home Screen</span>
+                    <span class="setting-description">Visual guide for full-screen mode and rest-timer alerts</span>
+                </span>
+                <button type="button" class="btn btn-secondary" @click="iosInstallTutorial.openTutorial">
+                    View guide
+                </button>
+            </div>
+
             <section class="surface connected-apps" aria-labelledby="connected-apps-heading">
                 <div class="section-header">
                     <h3 id="connected-apps-heading" class="setting-name">Connected apps</h3>
@@ -139,6 +153,10 @@ onMounted(loadConnectedApps)
     justify-content: space-between;
     gap: 1rem;
     cursor: pointer;
+}
+
+.install-setting {
+    cursor: default;
 }
 
 .setting-text,

@@ -2,22 +2,27 @@
 import { computed, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import RestTimer from '@/components/RestTimer.vue'
+import IosInstallTutorialDialog from '@/components/IosInstallTutorialDialog.vue'
 import { useRestTimer } from '@/composables/useRestTimer'
 import { usePreferences } from '@/composables/usePreferences'
 import { useAuthSession } from '@/composables/useAuthSession'
+import { useIosInstallTutorial } from '@/composables/useIosInstallTutorial'
 import { supabase } from '@/util/supabase'
 import { clearAppStorage } from '@/util/appStorage'
 import { keepPushSubscriptionSaved, removePushSubscriptionForThisDevice } from '@/util/push'
 
 const route = useRoute()
 const restTimer = useRestTimer()
+const iosInstallTutorial = useIosInstallTutorial()
 const { preferences, loadFromDatabase, resetToDefaults } = usePreferences()
 const { signedIn, setSignedIn } = useAuthSession()
 
 function forgetPreviousAccount() {
   void restTimer.cancel()
+  iosInstallTutorial.closeTutorial()
   void removePushSubscriptionForThisDevice()
   clearAppStorage()
+  iosInstallTutorial.syncDismissedFromStorage()
   resetToDefaults()
 }
 
@@ -48,6 +53,10 @@ const onSignedInPage = computed(() => signedIn.value && route.name !== 'login')
 <template>
   <RouterView />
   <RestTimer v-if="onSignedInPage" />
+  <IosInstallTutorialDialog
+    v-if="onSignedInPage && iosInstallTutorial.tutorialOpen.value"
+    @close="iosInstallTutorial.closeTutorial"
+  />
 </template>
 
 <style scoped></style>

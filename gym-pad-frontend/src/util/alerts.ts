@@ -13,19 +13,7 @@ export function userTurnedNotificationsOff(): boolean {
     return canNotify() && Notification.permission === 'denied'
 }
 
-function isAppleMobileDevice(): boolean {
-    const iPadOsPretendingToBeAMac = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1
-    return /iPad|iPhone|iPod/.test(navigator.userAgent) || iPadOsPretendingToBeAMac
-}
-
-function isOpenedFromHomeScreen(): boolean {
-    const legacyIosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
-    return window.matchMedia?.('(display-mode: standalone)').matches || legacyIosStandalone
-}
-
-export function needsHomeScreenInstall(): boolean {
-    return isAppleMobileDevice() && !isOpenedFromHomeScreen()
-}
+export { needsHomeScreenInstall } from '@/util/iosInstall'
 
 export async function notifyInBackground(title: string, body: string): Promise<void> {
     if (!canNotify() || Notification.permission !== 'granted') return

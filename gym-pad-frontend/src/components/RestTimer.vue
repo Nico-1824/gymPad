@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRestTimer } from '@/composables/useRestTimer'
+import { useIosInstallTutorial } from '@/composables/useIosInstallTutorial'
 import { needsHomeScreenInstall, userTurnedNotificationsOff } from '@/util/alerts'
 
 const timer = useRestTimer()
+const iosInstallTutorial = useIosInstallTutorial()
 
 const RADIUS = 26
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
@@ -13,13 +15,8 @@ const time = computed(() => {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 })
 
-function backgroundAlertHint(): string | null {
-    if (needsHomeScreenInstall())
-        return 'Tip: to get an alert when your rest ends, tap Share, then "Add to Home Screen", and open GymPad from there.'
-    if (userTurnedNotificationsOff())
-        return "Notifications are off for GymPad, so you won't get an alert when your rest ends. You can turn them on in your settings."
-    return null
-}
+const showInstallHint = computed(() => needsHomeScreenInstall())
+const showNotificationsOffHint = computed(() => !showInstallHint.value && userTurnedNotificationsOff())
 </script>
 
 <template>
@@ -66,8 +63,13 @@ function backgroundAlertHint(): string | null {
             <button type="button" class="btn btn-primary" @click="timer.cancel">Skip</button>
         </div>
 
-        <p v-if="backgroundAlertHint()" class="hint">
-            {{ backgroundAlertHint() }}
+        <p v-if="showInstallHint" class="hint">
+            Tip: add GymPad to your Home Screen to get an alert when your rest ends.
+            <button type="button" class="hint-link" @click="iosInstallTutorial.openTutorial">See how</button>
+        </p>
+        <p v-else-if="showNotificationsOffHint" class="hint">
+            Notifications are off for GymPad, so you won't get an alert when your rest ends. You can turn them on in
+            your settings.
         </p>
     </section>
 
@@ -171,6 +173,25 @@ function backgroundAlertHint(): string | null {
     margin: 0.75rem 0 0;
     font-size: 0.8rem;
     color: var(--muted);
+}
+
+.hint-link {
+    padding: 0;
+    margin-left: 0.25rem;
+    border: none;
+    background: none;
+    color: var(--accent-ink);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.hint-link:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+    border-radius: 3px;
 }
 
 .rest-done {
