@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import ExerciseCard from '@/components/ExerciseCard.vue'
-import type { Exercise } from '@/types/workout'
+import type { Exercise, ExerciseSuggestion, MuscleGroup } from '@/types/workout'
+import { filterExerciseSuggestions } from '@/util/exerciseSwaps'
 
 type DemoPlanKey = 'push' | 'lower'
 
@@ -17,14 +18,41 @@ const REST_STEP_SECONDS = 15
 const RING_RADIUS = 18
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
+const DEMO_SUGGESTIONS: Partial<Record<MuscleGroup, ExerciseSuggestion[]>> = {
+  Chest: [
+    { id: 1, canonical_name: 'Dumbbell Bench Press', muscle_group: 'Chest' },
+    { id: 2, canonical_name: 'Chest Press Machine', muscle_group: 'Chest' },
+    { id: 3, canonical_name: 'Cable Fly', muscle_group: 'Chest' },
+    { id: 4, canonical_name: 'Chest Dip', muscle_group: 'Chest' },
+  ],
+  Delts: [
+    { id: 5, canonical_name: 'Dumbbell Lateral Raise', muscle_group: 'Delts' },
+    { id: 6, canonical_name: 'Machine Lateral Raise', muscle_group: 'Delts' },
+    { id: 7, canonical_name: 'Arnold Press', muscle_group: 'Delts' },
+    { id: 8, canonical_name: 'Lu Raise', muscle_group: 'Delts' },
+  ],
+  Quads: [
+    { id: 9, canonical_name: 'Leg Press', muscle_group: 'Quads' },
+    { id: 10, canonical_name: 'Hack Squat', muscle_group: 'Quads' },
+    { id: 11, canonical_name: 'Bulgarian Split Squat', muscle_group: 'Quads' },
+    { id: 12, canonical_name: 'Goblet Squat', muscle_group: 'Quads' },
+  ],
+  Hamstrings: [
+    { id: 13, canonical_name: 'Seated Leg Curl', muscle_group: 'Hamstrings' },
+    { id: 14, canonical_name: 'Lying Leg Curl', muscle_group: 'Hamstrings' },
+    { id: 15, canonical_name: 'Dumbbell Romanian Deadlift', muscle_group: 'Hamstrings' },
+    { id: 16, canonical_name: 'Glute Ham Raise', muscle_group: 'Hamstrings' },
+  ],
+}
+
 const DEMO_PLANS: Record<DemoPlanKey, DemoPlan> = {
   push: {
     key: 'push',
     name: 'Push Day',
     exercises: [
-      { exercise_id: 101, name: 'Barbell Bench Press', sets: 4, reps: 8, weight: 185 },
-      { exercise_id: 102, name: 'Incline Dumbbell Press', sets: 3, reps: 10, weight: 65 },
-      { exercise_id: 103, name: 'Cable Lateral Raise', sets: 3, reps: 15, weight: 20 },
+      { exercise_id: 101, name: 'Barbell Bench Press', sets: 4, reps: 8, weight: 185, muscle_group: 'Chest' },
+      { exercise_id: 102, name: 'Incline Dumbbell Press', sets: 3, reps: 10, weight: 65, muscle_group: 'Chest' },
+      { exercise_id: 103, name: 'Cable Lateral Raise', sets: 3, reps: 15, weight: 20, muscle_group: 'Delts' },
     ],
     initialProgress: [[101, 2]],
   },
@@ -32,9 +60,9 @@ const DEMO_PLANS: Record<DemoPlanKey, DemoPlan> = {
     key: 'lower',
     name: 'Lower Body',
     exercises: [
-      { exercise_id: 201, name: 'Back Squat', sets: 4, reps: 6, weight: 225 },
-      { exercise_id: 202, name: 'Romanian Deadlift', sets: 3, reps: 8, weight: 185 },
-      { exercise_id: 203, name: 'Walking Lunge', sets: 3, reps: 12, weight: 40 },
+      { exercise_id: 201, name: 'Back Squat', sets: 4, reps: 6, weight: 225, muscle_group: 'Quads' },
+      { exercise_id: 202, name: 'Romanian Deadlift', sets: 3, reps: 8, weight: 185, muscle_group: 'Hamstrings' },
+      { exercise_id: 203, name: 'Walking Lunge', sets: 3, reps: 12, weight: 40, muscle_group: 'Quads' },
     ],
     initialProgress: [[201, 1]],
   },
@@ -42,6 +70,8 @@ const DEMO_PLANS: Record<DemoPlanKey, DemoPlan> = {
 
 const activePlanKey = ref<DemoPlanKey>('push')
 const progressByExerciseId = ref<Map<number, number>>(new Map(DEMO_PLANS.push.initialProgress))
+const swapsByExerciseId = ref<Map<number, string>>(new Map())
+const swappingId = ref<number | null>(null)
 
 const restTotalSeconds = ref(DEMO_REST_SECONDS)
 const restRemainingSeconds = ref(0)
@@ -73,6 +103,37 @@ function setsDoneFor(exercise: Exercise): number {
   return progressByExerciseId.value.get(exercise.exercise_id) ?? 0
 }
 
+function swappedNameFor(exercise: Exercise): string | null {
+  return swapsByExerciseId.value.get(exercise.exercise_id) ?? null
+}
+
+function suggestionsFor(exercise: Exercise): ExerciseSuggestion[] {
+  const group = exercise.muscle_group
+  if (!group) return []
+  const excluded = activePlan.value.exercises.flatMap((item) => {
+    const swapped = swapsByExerciseId.value.get(item.exercise_id)
+    return swapped ? [item.name, swapped] : [item.name]
+  })
+  return filterExerciseSuggestions(DEMO_SUGGESTIONS[group] ?? [], excluded)
+}
+
+function onToggleSwap(exercise: Exercise) {
+  swappingId.value = swappingId.value === exercise.exercise_id ? null : exercise.exercise_id
+}
+
+function onUseSwapToday(exerciseId: number, canonicalName: string) {
+  const next = new Map(swapsByExerciseId.value)
+  next.set(exerciseId, canonicalName)
+  swapsByExerciseId.value = next
+  swappingId.value = null
+}
+
+function onRevertSwap(exerciseId: number) {
+  const next = new Map(swapsByExerciseId.value)
+  next.delete(exerciseId)
+  swapsByExerciseId.value = next
+}
+
 function writeProgress(exerciseId: number, count: number) {
   const next = new Map(progressByExerciseId.value)
   if (count <= 0) next.delete(exerciseId)
@@ -98,10 +159,11 @@ function startDemoRest(exercise: Exercise, nextCount: number) {
   stopRestTimer()
   restTotalSeconds.value = DEMO_REST_SECONDS
   restRemainingSeconds.value = DEMO_REST_SECONDS
+  const activeName = swappedNameFor(exercise) ?? exercise.name
   restLabel.value =
     nextCount >= exercise.sets
-      ? `${exercise.name} done`
-      : `${exercise.name}: set ${nextCount}/${exercise.sets} done`
+      ? `${activeName} done`
+      : `${activeName}: set ${nextCount}/${exercise.sets} done`
   restIntervalId = setInterval(() => {
     if (restRemainingSeconds.value <= 1) {
       if (restIntervalId !== null) {
@@ -151,11 +213,15 @@ function onToggleFinished(exercise: Exercise) {
 function switchPlan(key: DemoPlanKey) {
   activePlanKey.value = key
   progressByExerciseId.value = new Map(DEMO_PLANS[key].initialProgress)
+  swapsByExerciseId.value = new Map()
+  swappingId.value = null
   stopRestTimer()
 }
 
 function resetPlan() {
   progressByExerciseId.value = new Map()
+  swapsByExerciseId.value = new Map()
+  swappingId.value = null
   stopRestTimer()
 }
 
@@ -199,7 +265,7 @@ defineExpose({
     <div class="demo-progress" :class="{ complete: allDone }">
       <div class="demo-progress-row">
         <span v-if="allDone">Workout complete</span>
-        <span v-else>{{ progressPercent }}% done · Tap a card to log a set · swipe right to finish</span>
+        <span v-else>{{ progressPercent }}% done · Tap a card to log · Swap if busy · swipe right to finish</span>
         <span class="demo-fraction">{{ doneExercises }}/{{ totalExercises }}</span>
       </div>
       <div
@@ -222,9 +288,19 @@ defineExpose({
         :editing="false"
         :sets-done="setsDoneFor(exercise)"
         :read-only-actions="true"
+        :allow-swap="true"
+        :allow-swap-add-to-plan="false"
+        :allow-swap-muscle-change="false"
+        :swapped-name="swappedNameFor(exercise)"
+        :swapping="swappingId === exercise.exercise_id"
+        :swap-muscle-group="exercise.muscle_group ?? null"
+        :swap-suggestions="swappingId === exercise.exercise_id ? suggestionsFor(exercise) : []"
         @log-set="onLogSet(exercise)"
         @set-sets-done="onSetSetsDone(exercise, $event)"
         @toggle-finished="onToggleFinished(exercise)"
+        @toggle-swap="onToggleSwap(exercise)"
+        @use-swap-today="onUseSwapToday(exercise.exercise_id, $event)"
+        @revert-swap="onRevertSwap(exercise.exercise_id)"
       />
     </div>
 

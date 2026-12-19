@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import WorkoutPage from '@/views/WorkoutPage.vue'
-import type { Workout } from '@/types/workout'
+import type { ExerciseSuggestion, MuscleGroup, Workout } from '@/types/workout'
 
 vi.mock('@/components/AppHeader.vue', () => ({
     default: { template: '<header>GymPad</header>' },
@@ -19,6 +19,14 @@ vi.mock('@/api/workouts', () => ({
     updateExercise: (...args: unknown[]) => mockUpdateExercise(...args),
     deleteExercise: (...args: unknown[]) => mockDeleteExercise(...args),
     errorMessage: (err: unknown) => (err instanceof Error ? err.message : String(err)),
+}))
+
+const mockListSuggestions = vi.fn<(group: MuscleGroup) => Promise<ExerciseSuggestion[]>>()
+const mockClassifyExerciseNow = vi.fn<(exerciseId: number, name: string) => Promise<MuscleGroup | null>>()
+
+vi.mock('@/api/recommendations', () => ({
+    listSuggestionsByMuscleGroup: (group: MuscleGroup) => mockListSuggestions(group),
+    classifyExerciseNow: (exerciseId: number, name: string) => mockClassifyExerciseNow(exerciseId, name),
 }))
 
 const mockStartFromTap = vi.fn<(seconds: number, label?: string) => void>()
@@ -49,9 +57,9 @@ function createSampleWorkout(): Workout {
         workout_name: 'Push Day',
         last_completed_at: null,
         exercises: [
-            { exercise_id: 1, name: 'Bench Press', sets: 3, reps: 8, weight: 185 },
-            { exercise_id: 2, name: 'Incline Press', sets: 3, reps: 10, weight: 65 },
-            { exercise_id: 3, name: 'Lateral Raise', sets: 3, reps: 15, weight: 20 },
+            { exercise_id: 1, name: 'Bench Press', sets: 3, reps: 8, weight: 185, muscle_group: 'Chest' },
+            { exercise_id: 2, name: 'Incline Press', sets: 3, reps: 10, weight: 65, muscle_group: 'Chest' },
+            { exercise_id: 3, name: 'Lateral Raise', sets: 3, reps: 15, weight: 20, muscle_group: null },
         ],
     }
 }
@@ -176,5 +184,114 @@ describe('WorkoutPage exercise ordering', () => {
         await resetButton?.trigger('click')
 
         expect(cardOrder(wrapper)).toEqual(['Bench Press', 'Incline Press', 'Lateral Raise'])
+    })
+})
+
+describe('WorkoutPage inline exercise swaps', () => {
+    beforeEach(() => {
+        localStorage.clear()
+        vi.clearAllMocks()
+    })
+
+    it('loads alternatives inline for a classified exercise, pauses card taps, applies a daily swap, and reverts it', async () => {
+        mockListSuggestions.mockResolvedValueOnce([
+            { id: 10, canonical_name: 'Bench Press', muscle_group: 'Chest' },
+            { id: 11, canonical_name: 'Incline Press', muscle_group: 'Chest' },
+            { id: 12, canonical_name: 'Dumbbell Bench Press', muscle_group: 'Chest' },
+            { id: 13, canonical_name: 'Cable Fly', muscle_group: 'Chest' },
+        ])
+
+        const wrapper = await mountWorkoutPage()
+        const benchCard = cardByName(wrapper, 'Bench Press')
+
+        const swapButton = benchCard.findAll('button').find((btn) => btn.text() === 'Swap')
+        await swapButton?.trigger('click')
+        await flushPromises()
+
+        expect(mockClassifyExerciseNow).not.toHaveBeenCalled()
+        expect(mockListSuggestions).toHaveBeenCalledWith('Chest')
+        expect(benchCard.findAll('.suggestion-name').map((node) => node.text())).toEqual([
+            'Dumbbell Bench Press',
+            'Cable Fly',
+        ])
+
+        await benchCard.trigger('click')
+        expect(benchCard.text()).toContain('0 / 3 sets')
+
+        await benchCard.findAll('.suggestion-primary')[0]?.trigger('click')
+        await flushPromises()
+
+        const swappedCard = cardByName(wrapper, 'Dumbbell Bench Press')
+        expect(swappedCard.text()).toContain('Swapped from Bench Press')
+        expect(swappedCard.findAll('.stats dd')[0]?.text()).toBe('—')
+        expect(swappedCard.find('.swap-panel').exists()).toBe(false)
+
+        await swappedCard.find('.swap-revert').trigger('click')
+        const revertedCard = cardByName(wrapper, 'Bench Press')
+        expect(revertedCard.text()).not.toContain('Swapped from')
+        expect(revertedCard.findAll('.stats dd')[0]?.text()).toContain('185')
+    })
+
+    it('opens a pre-filled ExerciseForm when choosing + To plan from alternatives', async () => {
+        mockListSuggestions.mockResolvedValueOnce([
+            { id: 12, canonical_name: 'Cable Fly', muscle_group: 'Chest' },
+        ])
+        mockCreateExercise.mockResolvedValueOnce({
+            exercise_id: 99,
+            name: 'Cable Fly',
+            sets: 3,
+            reps: 8,
+            weight: null,
+            muscle_group: 'Chest',
+        })
+
+        const wrapper = await mountWorkoutPage()
+        const benchCard = cardByName(wrapper, 'Bench Press')
+        await benchCard.findAll('button').find((btn) => btn.text() === 'Swap')?.trigger('click')
+        await flushPromises()
+
+        await benchCard.get('.suggestion-plan').trigger('click')
+        await flushPromises()
+
+        const nameInput = wrapper.get('input[placeholder="Exercise name"]').element as HTMLInputElement
+        const numberInputs = wrapper.findAll('input[type="number"]').map((node) => (node.element as HTMLInputElement).value)
+        expect(nameInput.value).toBe('Cable Fly')
+        expect(numberInputs).toEqual(['3', '8', ''])
+
+        await wrapper.get('form.exercise-form').trigger('submit')
+        await flushPromises()
+
+        expect(mockCreateExercise).toHaveBeenCalledWith(42, {
+            name: 'Cable Fly',
+            sets: 3,
+            reps: 8,
+            weight: null,
+        })
+        expect(cardOrder(wrapper)).toContain('Cable Fly')
+    })
+
+    it('classifies an unclassified exercise on demand and falls back to the muscle picker when unmatched', async () => {
+        mockClassifyExerciseNow.mockResolvedValueOnce(null)
+        mockListSuggestions.mockResolvedValueOnce([
+            { id: 30, canonical_name: 'Cable Lateral Raise', muscle_group: 'Delts' },
+        ])
+
+        const wrapper = await mountWorkoutPage()
+        const raiseCard = cardByName(wrapper, 'Lateral Raise')
+
+        await raiseCard.findAll('button').find((btn) => btn.text() === 'Swap')?.trigger('click')
+        await flushPromises()
+
+        expect(mockClassifyExerciseNow).toHaveBeenCalledWith(3, 'Lateral Raise')
+        expect(raiseCard.find('.muscle-picker').exists()).toBe(true)
+
+        const deltsChip = raiseCard.findAll('.muscle-chip').find((btn) => btn.text() === 'Delts')
+        await deltsChip?.trigger('click')
+        await flushPromises()
+
+        expect(mockListSuggestions).toHaveBeenCalledWith('Delts')
+        expect(raiseCard.findAll('.suggestion-name').map((node) => node.text())).toEqual([
+            'Cable Lateral Raise',
+        ])
     })
 })

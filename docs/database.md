@@ -24,7 +24,7 @@ Policy `own workouts` (ALL): `user_id = auth.uid()`.
 | sets | smallint | 1–20 |
 | reps | smallint | 1–999 |
 | weight | smallint null | 0–9999 |
-| muscle_group | varchar(20) null | one of `Chest`, `Back`, `Shoulders`, `Arms`, `Legs`, `Glutes`, `Core` |
+| muscle_group | varchar(20) null | one of `Chest`, `Lats`, `Upper Back`, `Lower Back`, `Delts`, `Rear Delts`, `Biceps`, `Triceps`, `Forearms`, `Quads`, `Hamstrings`, `Glutes`, `Calves`, `Core` |
 | created_at | timestamptz | default `now()`, used for ordering |
 
 Policy `own exercises` (ALL): the parent workout must belong to `auth.uid()`.
@@ -56,7 +56,7 @@ Point-in-time weight snapshots captured 1 hour after workout activity (`log_id`,
 At most one pending weight snapshot per workout (`workout_id` PK, `user_id`, `completed_at`, `snapshot_at`), indexed on `(snapshot_at)` and `(user_id)`. RLS grants `authenticated` full access to own rows (verifying parent workout ownership). Claimed and deleted by `flush_due_workout_snapshots()`.
 
 ### exercise_muscle_catalog
-Reference table of canonical gym exercises (`id`, `canonical_name`, `muscle_group`, `embedding extensions.vector(384)`), indexed with HNSW (`extensions.vector_cosine_ops`). RLS grants read-only `select` to `authenticated`.
+Reference table of canonical gym exercises (`id`, `canonical_name`, `muscle_group`, `is_suggestion`, `embedding extensions.vector(384)`), indexed with HNSW (`extensions.vector_cosine_ops`) for RAG lookup and a partial B-tree index on `(muscle_group, canonical_name) where is_suggestion = true` for swap recommendations. Aliases/abbreviations (`OHP`, `RDL`, alternate spellings) have `is_suggestion = false` so they aid RAG matching without appearing as duplicate recommendations. RLS grants read-only `select` to `authenticated`.
 
 ## Functions and jobs
 
@@ -72,7 +72,7 @@ Reference table of canonical gym exercises (`id`, `canonical_name`, `muscle_grou
 - pg_cron `flush-workout-snapshots`: runs every minute only while `pending_workout_snapshots` is non-empty (paused automatically when empty), and executes `public.flush_due_workout_snapshots()`.
 - pg_cron `purge-cron-run-log`: daily at 03:00, keeps one day of `cron.job_run_details`.
 - Edge function `supabase/functions/send-rest-over`: uses the service role and is guarded by the `x-cron-secret` header.
-- Edge function `supabase/functions/classify-exercise`: generates 384-dim `gte-small` embeddings, queries `match_exercise_muscle_group`, and updates `exercises.muscle_group` under the caller's user JWT and RLS (plus `x-cron-secret`-guarded admin catalog seeding and exercise backfill).
+- Edge function `supabase/functions/classify-exercise`: generates 384-dim `gte-small` embeddings, queries `match_exercise_muscle_group`, and updates `exercises.muscle_group` under the caller's user JWT and RLS (plus `x-cron-secret`-guarded admin catalog seeding, exercise backfill with weight-log syncing, and weight-log backfill).
 
 ## Migration workflow
 

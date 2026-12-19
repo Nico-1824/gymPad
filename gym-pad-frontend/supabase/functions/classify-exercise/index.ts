@@ -141,12 +141,16 @@ async function handleAdminAction(action: string, payload: Record<string, unknown
     }
 
     if (action === 'backfill_exercises') {
-        const { data: rows, error } = await serviceClient
+        let query = serviceClient
             .from('exercises')
             .select('exercise_id, name')
             .is('muscle_group', null)
             .order('exercise_id', { ascending: true })
             .limit(BACKFILL_BATCH_LIMIT)
+        if (typeof payload.after_id === 'number' && Number.isSafeInteger(payload.after_id)) {
+            query = query.gt('exercise_id', payload.after_id)
+        }
+        const { data: rows, error } = await query
         if (error) {
             console.error('Failed to query exercises for backfill:', error.message)
             return jsonResponse({ error: 'internal_error' }, 500)
@@ -164,10 +168,58 @@ async function handleAdminAction(action: string, payload: Record<string, unknown
                     .update({ muscle_group: muscleGroup })
                     .eq('exercise_id', row.exercise_id)
                 if (updateError) throw updateError
+
+                const { error: logUpdateError } = await serviceClient
+                    .from('exercise_weight_logs')
+                    .update({ muscle_group: muscleGroup })
+                    .eq('exercise_id', row.exercise_id)
+                    .is('muscle_group', null)
+                if (logUpdateError) throw logUpdateError
             }
             return {
                 exercise_id: row.exercise_id,
                 name: row.name,
+                muscle_group: muscleGroup,
+                matched_name: matchedName,
+                similarity,
+            }
+        })
+
+        return jsonResponse({ classified: results.length, results })
+    }
+
+    if (action === 'backfill_weight_logs') {
+        let query = serviceClient
+            .from('exercise_weight_logs')
+            .select('log_id, exercise_name')
+            .is('muscle_group', null)
+            .order('log_id', { ascending: true })
+            .limit(BACKFILL_BATCH_LIMIT)
+        if (typeof payload.after_id === 'number' && Number.isSafeInteger(payload.after_id)) {
+            query = query.gt('log_id', payload.after_id)
+        }
+        const { data: rows, error } = await query
+        if (error) {
+            console.error('Failed to query weight logs for backfill:', error.message)
+            return jsonResponse({ error: 'internal_error' }, 500)
+        }
+
+        const targets = rows ?? []
+        const results = await mapInBatches(targets, CONCURRENCY_LIMIT, async (row) => {
+            const { muscleGroup, matchedName, similarity } = await classifyExerciseName(
+                serviceClient,
+                row.exercise_name,
+            )
+            if (muscleGroup) {
+                const { error: updateError } = await serviceClient
+                    .from('exercise_weight_logs')
+                    .update({ muscle_group: muscleGroup })
+                    .eq('log_id', row.log_id)
+                if (updateError) throw updateError
+            }
+            return {
+                log_id: row.log_id,
+                exercise_name: row.exercise_name,
                 muscle_group: muscleGroup,
                 matched_name: matchedName,
                 similarity,

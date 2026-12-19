@@ -18,6 +18,11 @@ interface DashboardPreviewCard {
 
 const COVERAGE_ITEMS: CoverageItem[] = [
   {
+    topic: 'Busy-machine swaps',
+    detail:
+      'Equipment taken? Tap Swap on any exercise to see alternatives targeting the same muscle — use one for today without changing your saved plan, or add it to your workout.',
+  },
+  {
     topic: 'Workout freshness',
     detail:
       'Every routine on your dashboard shows how many days ago you finished it, with a quiet color edge so overdue plans stand out immediately.',
@@ -185,8 +190,8 @@ const FINAL_FACTS: string[] = [
         <h2 id="demo-heading" class="heading">Try a workout right here.</h2>
         <div class="action demo-aside">
           <p class="aside-copy">
-            Tap any exercise card to log a set, tap an individual dot to correct it, or pull the left rail right to
-            mark it finished.
+            Tap any exercise card to log a set, tap Swap if a machine is taken, or pull the left rail right to mark it
+            finished.
           </p>
           <p class="sample-note">
             Sample session held in memory only — no account required and nothing is written to a database.

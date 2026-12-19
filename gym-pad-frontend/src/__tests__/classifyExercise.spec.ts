@@ -14,11 +14,30 @@ import {
 } from '../../supabase/functions/classify-exercise/classify'
 
 describe('classify-exercise helpers', () => {
-    it('recognizes all 7 canonical muscle groups and rejects invalid labels', () => {
-        expect(MUSCLE_GROUPS).toEqual(['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Glutes', 'Core'])
+    it('recognizes all 14 canonical muscle groups and rejects deprecated or invalid labels', () => {
+        expect(MUSCLE_GROUPS).toEqual([
+            'Chest',
+            'Lats',
+            'Upper Back',
+            'Lower Back',
+            'Delts',
+            'Rear Delts',
+            'Biceps',
+            'Triceps',
+            'Forearms',
+            'Quads',
+            'Hamstrings',
+            'Glutes',
+            'Calves',
+            'Core',
+        ])
         for (const group of MUSCLE_GROUPS) {
             expect(isMuscleGroup(group)).toBe(true)
         }
+        expect(isMuscleGroup('Arms')).toBe(false)
+        expect(isMuscleGroup('Legs')).toBe(false)
+        expect(isMuscleGroup('Back')).toBe(false)
+        expect(isMuscleGroup('Shoulders')).toBe(false)
         expect(isMuscleGroup('Upper')).toBe(false)
         expect(isMuscleGroup('chest')).toBe(false)
         expect(isMuscleGroup('')).toBe(false)
@@ -51,7 +70,7 @@ describe('classify-exercise helpers', () => {
         ).toBeNull()
 
         expect(resolveMuscleGroupFromMatch(null)).toBeNull()
-        expect(resolveMuscleGroupFromMatch({ muscle_group: 'Legs', similarity: Number.NaN })).toBeNull()
+        expect(resolveMuscleGroupFromMatch({ muscle_group: 'Quads', similarity: Number.NaN })).toBeNull()
     })
 
     it('parses single and batched payloads, normalizes whitespace, and deduplicates by exercise_id', () => {
