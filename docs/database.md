@@ -67,8 +67,9 @@ Reference table of canonical gym exercises (`id`, `canonical_name`, `muscle_grou
 - `schedule_workout_snapshot(target_workout_id, completion_time)`: security invoker, pinned `search_path`, executable by `authenticated` only. Moves `workouts.last_completed_at` forward and upserts a debounced 1-hour entry in `pending_workout_snapshots` (or inserts `exercise_weight_logs` immediately if an offline completion is already >1 hour old).
 - `flush_due_workout_snapshots()`: security definer, pinned `search_path`, revoked from `public`, `anon`, and `authenticated`. Atomically claims due rows from `pending_workout_snapshots` and inserts one `exercise_weight_logs` row per weighted exercise.
 - `match_exercise_muscle_group(query_embedding, min_similarity)`: security invoker, pinned `search_path`, executable by `authenticated` and `service_role`. Runs nearest-neighbor cosine lookup on `exercise_muscle_catalog`.
-- pg_cron `send-rest-over`: runs every second and calls the edge function only when a timer is due.
-- pg_cron `flush-workout-snapshots`: runs every minute and executes `public.flush_due_workout_snapshots()`.
+- `sync_send_rest_over_cron()` / `sync_flush_workout_snapshots_cron()`: `security definer` trigger functions with pinned `search_path`, revoked from `public`, `anon`, and `authenticated`. Fired `after insert or delete for each statement` on `rest_timers` and `pending_workout_snapshots`, serialized with `pg_advisory_xact_lock`, to toggle `cron.job.active` on demand.
+- pg_cron `send-rest-over`: runs every second only while `rest_timers` is non-empty (paused automatically when empty), and calls the edge function only when a timer is due.
+- pg_cron `flush-workout-snapshots`: runs every minute only while `pending_workout_snapshots` is non-empty (paused automatically when empty), and executes `public.flush_due_workout_snapshots()`.
 - pg_cron `purge-cron-run-log`: daily at 03:00, keeps one day of `cron.job_run_details`.
 - Edge function `supabase/functions/send-rest-over`: uses the service role and is guarded by the `x-cron-secret` header.
 - Edge function `supabase/functions/classify-exercise`: generates 384-dim `gte-small` embeddings, queries `match_exercise_muscle_group`, and updates `exercises.muscle_group` under the caller's user JWT and RLS (plus `x-cron-secret`-guarded admin catalog seeding and exercise backfill).

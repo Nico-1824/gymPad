@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onUnmounted, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import RestTimer from '@/components/RestTimer.vue'
 import IosInstallTutorialDialog from '@/components/IosInstallTutorialDialog.vue'
@@ -27,17 +27,33 @@ function forgetPreviousAccount() {
 }
 
 function followSession() {
-  supabase.auth.onAuthStateChange((event, session) => {
+  let syncedUserId: string | null = null
+  const {
+    data: { subscription },
+  } = supabase.auth.onAuthStateChange((event, session) => {
     setSignedIn(Boolean(session))
-    if (event === 'SIGNED_OUT') forgetPreviousAccount()
+    if (event === 'SIGNED_OUT') {
+      syncedUserId = null
+      forgetPreviousAccount()
+      return
+    }
+    if (!session) {
+      syncedUserId = null
+      return
+    }
     const sessionStarted = event === 'INITIAL_SESSION' || event === 'SIGNED_IN'
+    const userId = session.user.id
+    if (!sessionStarted || syncedUserId === userId) return
+    syncedUserId = userId
     const runOutsideAuthCallbackToAvoidDeadlock = () =>
       setTimeout(() => {
+        if (syncedUserId !== userId) return
         void loadFromDatabase()
         void keepPushSubscriptionSaved()
       }, 0)
-    if (session && sessionStarted) runOutsideAuthCallbackToAvoidDeadlock()
+    runOutsideAuthCallbackToAvoidDeadlock()
   })
+  onUnmounted(() => subscription.unsubscribe())
 }
 
 followSession()
