@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { Exercise, ExerciseInput, Workout } from '@/types/workout'
 import { getWorkout, createExercise, updateExercise, deleteExercise, errorMessage } from '@/api/workouts'
 import AppHeader from '@/components/AppHeader.vue'
 import ExerciseCard from '@/components/ExerciseCard.vue'
 import ExerciseForm from '@/components/ExerciseForm.vue'
 import { useSetProgress } from '@/composables/useSetProgress'
+import { useExerciseOrder } from '@/composables/useExerciseOrder'
 import { useRestTimer, DEFAULT_REST_SECONDS } from '@/composables/useRestTimer'
 import { usePreferences } from '@/composables/usePreferences'
+import { orderExercises } from '@/util/exerciseOrder'
 import { cancelPendingCompletion, recordCompletion } from '@/util/workoutCompletion'
 
 const props = defineProps<{ id: string }>()
@@ -22,8 +24,21 @@ const editingId = ref<number | null>(null)
 const saving = ref(false)
 const actionError = ref('')
 
-const { setsDone, isDone, setSetsDone, logSet, finish, clear, forgetDeletedExercise, reset } = useSetProgress(
-    computed(() => workout.value?.workout_id ?? null),
+const workoutId = computed(() => workout.value?.workout_id ?? null)
+const exerciseListSection = ref<HTMLElement | null>(null)
+
+const { setsDone, isDone, setSetsDone, logSet, finish, clear, forgetDeletedExercise, reset } =
+    useSetProgress(workoutId)
+const {
+    orderState,
+    markLogged,
+    markUndone,
+    forgetDeletedExercise: forgetDeletedExerciseOrder,
+    reset: resetOrder,
+} = useExerciseOrder(workoutId)
+
+const orderedExercises = computed(() =>
+    orderExercises(workout.value?.exercises ?? [], orderState.value.recentIds, isDone),
 )
 const totalCount = computed(() => workout.value?.exercises.length ?? 0)
 const doneCount = computed(() => workout.value?.exercises.filter(isDone).length ?? 0)
@@ -53,25 +68,71 @@ function restAfterProgress(exercise: Exercise) {
     restTimer.startFromTap(DEFAULT_REST_SECONDS, label)
 }
 
-function onLogSet(exercise: Exercise) {
-    recordingCompletion(() => logSet(exercise), true)
+function prefersReducedMotion() {
+    return (
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+}
+
+async function scrollToMovedExercise() {
+    await nextTick()
+    const section = exerciseListSection.value
+    if (!section) return
+    const topIsAboveViewport = section.getBoundingClientRect().top < 0
+    if (!topIsAboveViewport) return
+    const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth'
+    section.scrollIntoView?.({ behavior, block: 'start' })
+}
+
+function logProgressAndOrder(exercise: Exercise, applyProgress: () => void) {
+    const wasFirst = orderedExercises.value[0]?.exercise_id === exercise.exercise_id
+    recordingCompletion(() => {
+        applyProgress()
+        markLogged(exercise.exercise_id)
+    }, true)
     restAfterProgress(exercise)
+    const movedToTop =
+        !wasFirst && !isDone(exercise) && orderedExercises.value[0]?.exercise_id === exercise.exercise_id
+    if (movedToTop) void scrollToMovedExercise()
+}
+
+function onLogSet(exercise: Exercise) {
+    if (isDone(exercise)) return
+    logProgressAndOrder(exercise, () => logSet(exercise))
 }
 
 function onSetSetsDone(exercise: Exercise, count: number) {
-    const loggedMore = count > setsDone(exercise)
-    recordingCompletion(() => setSetsDone(exercise, count), loggedMore)
-    if (loggedMore) restAfterProgress(exercise)
+    const previousSets = setsDone(exercise)
+    const clampedCount = Math.max(0, Math.min(count, exercise.sets))
+    if (clampedCount === previousSets) return
+    if (clampedCount > previousSets) {
+        logProgressAndOrder(exercise, () => setSetsDone(exercise, clampedCount))
+        return
+    }
+    recordingCompletion(() => {
+        setSetsDone(exercise, clampedCount)
+        markUndone(exercise.exercise_id, setsDone(exercise))
+    }, false)
 }
 
 function onToggleFinished(exercise: Exercise) {
-    if (isDone(exercise)) return clear(exercise)
-    recordingCompletion(() => finish(exercise), true)
+    if (isDone(exercise)) {
+        clear(exercise)
+        markUndone(exercise.exercise_id, 0)
+        return
+    }
+    recordingCompletion(() => {
+        finish(exercise)
+        markLogged(exercise.exercise_id)
+    }, true)
     restAfterProgress(exercise)
 }
 
 function onReset() {
     reset()
+    resetOrder()
     if (workout.value) void cancelPendingCompletion(workout.value.workout_id)
 }
 
@@ -148,6 +209,7 @@ async function onDelete(exerciseId: number, name: string) {
         recordingCompletion(() => {
             if (workout.value) workout.value.exercises = remaining
             forgetDeletedExercise(exerciseId)
+            forgetDeletedExerciseOrder(exerciseId)
         })
     } catch (err) {
         actionError.value = `Couldn't delete exercise: ${errorMessage(err)}`
@@ -234,21 +296,25 @@ watch(workoutIdFromUrl, loadWorkout, { immediate: true })
           <p>Add the exercises you do in this workout.</p>
         </div>
 
-                <ExerciseCard
-                    v-for="ex in workout.exercises"
-                    :key="ex.exercise_id"
-                    :exercise="ex"
-                    :editing="editingId === ex.exercise_id"
-                    :sets-done="setsDone(ex)"
-                    :busy="saving"
-                    @log-set="onLogSet(ex)"
-                    @set-sets-done="onSetSetsDone(ex, $event)"
-                    @toggle-finished="onToggleFinished(ex)"
-                    @edit="startEditing(ex.exercise_id)"
-                    @cancel="editingId = null"
-                    @save="onSave(ex.exercise_id, $event)"
-                    @delete="onDelete(ex.exercise_id, ex.name)"
-                />
+                <div v-if="orderedExercises.length > 0" ref="exerciseListSection" class="exercise-list-section">
+                    <TransitionGroup name="exercise-list" tag="div" class="exercise-list">
+                        <ExerciseCard
+                            v-for="ex in orderedExercises"
+                            :key="ex.exercise_id"
+                            :exercise="ex"
+                            :editing="editingId === ex.exercise_id"
+                            :sets-done="setsDone(ex)"
+                            :busy="saving"
+                            @log-set="onLogSet(ex)"
+                            @set-sets-done="onSetSetsDone(ex, $event)"
+                            @toggle-finished="onToggleFinished(ex)"
+                            @edit="startEditing(ex.exercise_id)"
+                            @cancel="editingId = null"
+                            @save="onSave(ex.exercise_id, $event)"
+                            @delete="onDelete(ex.exercise_id, ex.name)"
+                        />
+                    </TransitionGroup>
+                </div>
       </template>
     </main>
   </div>
@@ -335,5 +401,25 @@ watch(workoutIdFromUrl, loadWorkout, { immediate: true })
   display: inline-flex;
   margin-top: 1.25rem;
   text-decoration: none;
+}
+
+.exercise-list-section {
+  scroll-margin-top: 1rem;
+}
+
+.exercise-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.exercise-list-move {
+  transition: transform 0.28s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exercise-list-move {
+    transition: none;
+  }
 }
 </style>
