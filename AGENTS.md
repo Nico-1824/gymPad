@@ -38,10 +38,17 @@ Run from `gym-pad-frontend/`:
 
 ## Workflow for features and fixes
 
-- Before writing code for a new feature or bug fix, run the `/grill-me` skill and work through the questions with the user until they confirm a shared understanding. Skip it for trivial edits: copy tweaks, docs, styling nudges, config.
+Skip this workflow for trivial edits (copy tweaks, docs, styling nudges, config).
+
+- Before writing code for a new feature or bug fix, run the `/grill-me` skill and work through the questions with the user until they confirm a shared understanding.
 - During grilling, ask the user whether they have tests in mind to develop against, and suggest tests worth writing for the feature.
 - Ship new features and fixes with tests when a test adds real value: a component test for UI behavior, a spec for logic. Skip tests that would only restate the implementation.
 - Keep security in mind while designing, not only at review time (see Security below).
+- Split execution across dedicated subagents:
+  1. **Implement**: one agent writes the code and tests.
+  2. **Code review**: a separate agent reviews the diff for correctness, conventions, and security (including `/security-review`). Send real findings back to the implementing agent to fix.
+  3. **Test**: a separate agent runs type-check, lint, and the test suite, and checks that the changes are covered. If anything fails, send it back to the implementing agent.
+  4. **Summarize**: once review and tests pass, summarize the full dev process for the user (what was implemented, review findings and fixes, test results, and anything that could not be verified visually).
 
 ## Security
 
