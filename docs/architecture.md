@@ -49,6 +49,7 @@ External AI assistants (ChatGPT, Claude, Gemini, etc.) connect to GymPad over St
 
 ## Deployment
 
+- CI/CD pipeline: `.github/workflows/ci.yml` runs on pull requests and pushes to `main` in two sequential jobs — `Build` (`npm run lint:check`, `npm run type-check`, `npm run build-only`) followed by `Test` (`npm run test:unit -- --run`). GitHub branch protection on `main` should require both the `Build` and `Test` status checks (and block direct pushes) so Vercel's native GitHub integration only deploys verified merges to production.
 - Frontend & MCP API: Vercel, configured in `gym-pad-frontend/vercel.json` (routes `/api/*` and `/.well-known/oauth-protected-resource*` to Vercel Functions, rewrites remaining paths to `index.html`, and enforces a strict CSP). **Adding a new external origin requires updating `connect-src` in the CSP.**
 - Client env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_VAPID_PUBLIC_KEY`.
 - Optional MCP server env: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (fall back to `VITE_*`), `MCP_PUBLIC_ORIGIN`.
