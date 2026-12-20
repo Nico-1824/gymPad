@@ -9,6 +9,10 @@ export default mergeConfig(
       environment: 'jsdom',
       exclude: [...configDefaults.exclude, 'e2e/**'],
       root: fileURLToPath(new URL('./', import.meta.url)),
+      env: {
+        VITE_SUPABASE_URL: 'https://test.supabase.invalid',
+        VITE_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key',
+      },
     },
   }),
 )
